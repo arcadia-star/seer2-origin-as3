@@ -80,8 +80,8 @@ jobs:
                   raise
 
           if not token:
-              username = urllib.parse.quote(os.environ["FB_USERNAME"], safe="")
-              password = urllib.parse.quote(os.environ["FB_PASSWORD"], safe="")
+              username = urllib.parse.quote(os.environ["FB_USERNAME"].strip(), safe="")
+              password = urllib.parse.quote(os.environ["FB_PASSWORD"].strip(), safe="")
               login_url = f"{base}/api/auth/login?username={username}"
               _, body = request("POST", login_url, headers={"X-Password": password}, data=b"")
               token = body.decode("utf-8").strip().strip('"')
@@ -112,6 +112,10 @@ jobs:
 
           with open(local_file, "rb") as f:
               payload = f.read()
+          if len(payload) < 1024 * 1024:
+              raise RuntimeError(
+                  f"Refusing to upload suspiciously small {local_file}: {len(payload)} bytes"
+              )
 
           upload_query = urllib.parse.urlencode({
               "source": source,
