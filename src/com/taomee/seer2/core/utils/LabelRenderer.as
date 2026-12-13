@@ -11,19 +11,24 @@ import flash.text.TextFormat;
 
 public class LabelRenderer {
 
+    private static const RENDER_SCALE:Number = 2;
+
     private static var _tf:TextField;
 
     private static var _tfFormat:TextFormat;
 
-    private static var _top:Matrix = new Matrix(1, 0, 0, 1, 1, 0);
+    private static var _outlineMatrices:Array = [
+        new Matrix(1, 0, 0, 1, 2, 0),
+        new Matrix(1, 0, 0, 1, 0, 2),
+        new Matrix(1, 0, 0, 1, 4, 2),
+        new Matrix(1, 0, 0, 1, 2, 4),
+        new Matrix(1, 0, 0, 1, 1, 1),
+        new Matrix(1, 0, 0, 1, 3, 1),
+        new Matrix(1, 0, 0, 1, 1, 3),
+        new Matrix(1, 0, 0, 1, 3, 3)
+    ];
 
-    private static var _left:Matrix = new Matrix(1, 0, 0, 1, 0, 1);
-
-    private static var _right:Matrix = new Matrix(1, 0, 0, 1, 2, 1);
-
-    private static var _bottom:Matrix = new Matrix(1, 0, 0, 1, 1, 2);
-
-    private static var _center:Matrix = new Matrix(1, 0, 0, 1, 1, 1);
+    private static var _center:Matrix = new Matrix(1, 0, 0, 1, 2, 2);
 
     {
         initialize();
@@ -35,56 +40,65 @@ public class LabelRenderer {
 
     private static function initialize():void {
         _tf = new TextField();
-        _tfFormat = new TextFormat("_sans", 12);
+        _tfFormat = new TextFormat("_sans", 12 * RENDER_SCALE);
         _tf.defaultTextFormat = _tfFormat;
+    }
+
+    private static function prepareTextFormat(param1:uint):void {
+        if (param1 != 12) {
+            _tf.defaultTextFormat = new TextFormat("_sans", param1 * RENDER_SCALE);
+        } else {
+            _tf.defaultTextFormat = _tfFormat;
+        }
     }
 
     public static function getLabelImage(param1:String, param2:uint = 255, param3:uint = 16777215, param4:uint = 12):Bitmap {
         var _loc5_:Bitmap = new Bitmap();
-        if (param4 != 12) {
-            _tf.defaultTextFormat = new TextFormat("_sans", param4);
+        prepareTextFormat(param4);
+        var _loc6_:TextField = changeTextField(param1, param2);
+        var _loc7_:BitmapData = new BitmapData(Math.max(1, Math.ceil(_loc6_.width) + 4), Math.max(1, Math.ceil(_loc6_.height) + 4), true, 16777215);
+        var _loc8_:TextField = changeTextField(param1, param3);
+        for each (var _loc9_:Matrix in _outlineMatrices) {
+            _loc7_.draw(_loc8_, _loc9_);
         }
-        var _loc6_:TextField;
-        (_loc6_ = changeTextField(param1, param2)).defaultTextFormat = _tfFormat;
-        var _loc7_:BitmapData;
-        (_loc7_ = new BitmapData(_loc6_.width + 2, _loc6_.height + 2, true, 16777215)).draw(changeTextField(param1, param3), _top);
-        _loc7_.draw(changeTextField(param1, param3), _left);
-        _loc7_.draw(changeTextField(param1, param3), _right);
-        _loc7_.draw(changeTextField(param1, param3), _bottom);
         _loc7_.draw(changeTextField(param1, param2), _center);
+        _tf.defaultTextFormat = _tfFormat;
         _loc5_.bitmapData = _loc7_;
+        _loc5_.smoothing = true;
+        _loc5_.scaleX = 1 / RENDER_SCALE;
+        _loc5_.scaleY = 1 / RENDER_SCALE;
         return _loc5_;
     }
 
     public static function getYearVipImage(param1:String, param2:uint = 255, param3:uint = 16777215, param4:uint = 12):Bitmap {
         var _loc5_:Bitmap = new Bitmap();
-        if (param4 != 12) {
-            _tf.defaultTextFormat = new TextFormat("_sans", param4);
-        }
-        var _loc6_:TextField;
-        (_loc6_ = changeTextField(param1, param2)).defaultTextFormat = _tfFormat;
-        var _loc7_:Number = _loc6_.textWidth + 2;
+        prepareTextFormat(param4);
+        var _loc6_:TextField = changeTextField(param1, param2);
+        var _loc7_:Number = _loc6_.textWidth / RENDER_SCALE + 2;
         var _loc8_:Sprite = UIManager.getMovieClip("YearVipIconBg") as Sprite;
-        var _loc9_:Sprite;
-        (_loc9_ = new Sprite()).addChild(_loc8_);
+        var _loc9_:Sprite = new Sprite();
+        _loc9_.addChild(_loc8_);
         if (_loc7_ / 40 > 1) {
-            _loc8_.scaleX = _loc7_ / 40;
+            _loc8_.scaleX = (_loc7_ / 40) * RENDER_SCALE;
+        } else {
+            _loc8_.scaleX = RENDER_SCALE;
         }
+        _loc8_.scaleY = RENDER_SCALE;
         _loc9_.addChild(_loc6_);
         _loc6_.x = _loc8_.x + (_loc8_.width - _loc6_.width) / 2;
-        _loc6_.y = _loc8_.y + (_loc8_.height - _loc6_.height) / 2 + 3;
-        var _loc10_:BitmapData = new BitmapData(_loc9_.width + 2, _loc9_.height + 2, true, 16777215);
+        _loc6_.y = _loc8_.y + (_loc8_.height - _loc6_.height) / 2 + 3 * RENDER_SCALE;
+        var _loc10_:BitmapData = new BitmapData(Math.max(1, Math.ceil(_loc9_.width) + 4), Math.max(1, Math.ceil(_loc9_.height) + 4), true, 16777215);
         changeTextField(param1, param3);
-        _loc10_.draw(_loc9_, _top);
-        changeTextField(param1, param3);
-        _loc10_.draw(_loc9_, _left);
-        changeTextField(param1, param3);
-        _loc10_.draw(_loc9_, _right);
-        changeTextField(param1, param3);
-        _loc10_.draw(_loc9_, _bottom);
+        for each (var _loc11_:Matrix in _outlineMatrices) {
+            _loc10_.draw(_loc9_, _loc11_);
+        }
         changeTextField(param1, param2);
         _loc10_.draw(_loc9_, _center);
+        _tf.defaultTextFormat = _tfFormat;
         _loc5_.bitmapData = _loc10_;
+        _loc5_.smoothing = true;
+        _loc5_.scaleX = 1 / RENDER_SCALE;
+        _loc5_.scaleY = 1 / RENDER_SCALE;
         return _loc5_;
     }
 
