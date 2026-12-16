@@ -15,39 +15,41 @@ public class FighterMoviePlayer {
 
     private var _onUpdate:Function;
 
-    public function FighterMoviePlayer(param1:MovieClip, param2:Function = null, param3:uint = 40, param4:uint = 1, param5:Function = null) {
+    public function FighterMoviePlayer(clip:MovieClip, complete:Function = null, frameDuration:uint = 40,
+                                       repeatCount:uint = 1, update:Function = null) {
         super();
-        if (param1 != null) {
-            this._onComplete = param2;
-            this._onUpdate = param5;
-            this._moviePlayer = new MoviePlayer(null, param3);
-            this._moviePlayer.movie = param1;
-            this._moviePlayer.repeatCount = param4;
+        if (clip != null) {
+            this._onComplete = complete;
+            this._onUpdate = update;
+            this._moviePlayer = new MoviePlayer(null, frameDuration);
+            this._moviePlayer.movie = clip;
+            this._moviePlayer.repeatCount = repeatCount;
             Tick.instance.addRender(this.onTick);
+            EventManager.addEventListener("DEPOSIT_EVENT", finish);
         }
     }
 
-    private function onTick(param1:int):void {
-        EventManager.addEventListener("DEPOSIT_EVENT", this.onDeposit);
-        if (this._onUpdate != null) {
-            this._onUpdate();
-        }
-        if (this._moviePlayer.setInterval(param1)) {
-            if (this._onComplete != null) {
-                this._onComplete();
-            }
+    private function onTick(elapsed:int):void {
+        if (_moviePlayer.setInterval(elapsed)) {
+            finish();
+        } else if (_onUpdate != null) {
+            _onUpdate();
         }
     }
 
-    private function onDeposit(param1:Event):void {
-        EventManager.removeEventListener("DEPOSIT_EVENT", this.onDeposit);
-        this._moviePlayer = null;
-        if (this._onComplete != null) {
-            this._onComplete();
+    private function finish(event:Event = null):void {
+        // TimePlayer 跨过末帧时会直接结束，先让更新回调看到末帧。
+        if (_onUpdate != null) {
+            _moviePlayer.currentFrame = _moviePlayer.totalFrames - 1;
+            _onUpdate();
         }
+        var complete:Function = _onComplete;
+        destroy();
+        if (complete != null) complete();
     }
 
     public function destroy():void {
+        EventManager.removeEventListener("DEPOSIT_EVENT", finish);
         Tick.instance.removeRender(this.onTick);
         this._moviePlayer = null;
         this._onComplete = null;

@@ -324,13 +324,11 @@ public class FightUI extends Sprite {
         target.side = side;
         target.skill = skillInfo.name;
         target.category = isFusion ? "合体" : skillInfo.category;
-        target.damage = obj.changedHp;
         target.critical = obj.isCritical ? 1 : 0;
         target.miss = obj.atkTimes === 0 ? 1 : 0;
         target.rate = obj.skillTypeDelationRate;
         target.soundUrl = new SkillSound(bunchId, skillInfo).getSoundUrl();
         target.effectUrl = URLUtil.getSkillEffectSwf(PetConfig.getPetSkillSettingDefinition(skillId).effectId);
-        target.hits = FightUIUtil.hitArray(side, monster, target.category);
 
         var frame:FrameData = new FrameData;
         frame.angerPayment = _attackAnger[side];
@@ -340,9 +338,11 @@ public class FightUI extends Sprite {
             frame.event = new EventData;
             frame.event.type = EventData.HP_DECREASE;
             frame.event.side = 3 - target.side;
-            frame.event.change = target.damage
+            frame.event.change = obj.changedHp;
             frame.event.delay = 1000;
         } else {
+            var hitFrames:Array = FightUIUtil.hitArray(side, monster, target.category);
+            target.hits = FightUIUtil.buildHits(hitFrames, obj.changedHp, obj.atkTimes);
             var defender:TeamData = side === FightSide.LEFT ? _arenaData.right : _arenaData.left;
             target.hitTipIds = [];
             for each (var buff:BuffData in defender.master.buffs) {

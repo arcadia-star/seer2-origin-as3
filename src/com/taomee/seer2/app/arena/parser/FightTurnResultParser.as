@@ -18,8 +18,6 @@ import com.taomee.seer2.app.popup.ServerMessager;
 
 import flash.events.Event;
 import flash.events.EventDispatcher;
-import flash.utils.clearTimeout;
-import flash.utils.setTimeout;
 
 public class FightTurnResultParser extends EventDispatcher {
 
@@ -68,7 +66,6 @@ public class FightTurnResultParser extends EventDispatcher {
         var recordCount:uint = 0;
         var fighterTurnInfo:FighterTurnResultInfo = null;
         var adjustPositionComplete:Function = null;
-        var onAtkerHit:Function = null;
         var onFighterActionEnd:Function = null;
         var fighter:Fighter = null;
         var resultInfo:TurnResultInfo = param1;
@@ -88,159 +85,10 @@ public class FightTurnResultParser extends EventDispatcher {
                 arenaUIController.showSkillBubble(atker, "技能不详");
             }
         };
-        onAtkerHit = function (param1:FighterEvent):void {
-            var atkerTurnResultInfo:FighterTurnResultInfo;
-            var skillInfo:SkillInfo = null;
-            var skillHitCount:int = 0;
-            var timeout:uint = 0;
-            var burstArr:Array = null;
-            var skillHitTimeOut:Function = null;
-            var evt:FighterEvent = param1;
-            atker.removeEventListener(FighterEvent.HIT, onAtkerHit);
-            atkerTurnResultInfo = atker.fighterTurnResultInfo;
-            skillInfo = atker.fighterInfo.getSkillInfo(atkerTurnResultInfo.skillId);
-            if (skillInfo != null && skillInfo.categoryId != SkillCategoryValue.BUF_VALUE) {
-                //原来这里是连击段数动画的判定，我让他只显示一段伤害
-                /*if (parsingTurnResultInfo.atkTimes > 1){
-                    skillHitTimeOut = function ():void {
-                        if (skillHitCount < parsingTurnResultInfo.atkTimes) {
-                            atkee.sectionSkill();
-                            ArenaAnimationManager.showAtkeeHpReduceSplash(atkee, parsingTurnResultInfo, burstArr[skillHitCount - 1]);
-                            ++skillHitCount;
-                            clearTimeout(timeout);
-                            timeout = setTimeout(skillHitTimeOut, 100);
-                        } else {
-                            atkee.takeAction();
-                            ArenaAnimationManager.showAtkeeHpReduceSplash(atkee, parsingTurnResultInfo, burstArr[skillHitCount - 1]);
-                            if (skillInfo.category == SkillCategoryName.POW) {
-                                ArenaAnimationManager.createAnimation(ArenaAnimationType.POWSKILLHIT);
-                            }
-                        }
-                    };
-                    skillHitCount = 1;
-                    timeout = 0;
-                    burstArr = getBurstList(parsingTurnResultInfo.atkTimes);
-                    skillHitTimeOut();
-                } else */
-                {
-                    if (parsingTurnResultInfo.atkTimes > 1) {
-                        ServerMessager.addMessage("连击次数为: " + parsingTurnResultInfo.atkTimes + "次");
-                    }
-                    atkee.takeAction();
-                    ArenaAnimationManager.showAtkeeHpReduceSplash(atkee, parsingTurnResultInfo);
-                    if (skillInfo.category == SkillCategoryName.POW) {
-                        ArenaAnimationManager.createAnimation(ArenaAnimationType.POWSKILLHIT);
-                    }
-                }
-            }
-            if (parsingTurnResultInfo.isCritical) {
-                ArenaAnimationManager.createAnimation(ArenaAnimationType.BAOJI);
-            }
-            ArenaAnimationManager.environmentFeedback(atker, _scene.mapModel, _scene.arenaData.isDoubleMode);
-            atkee.updateInfo();
-            atker.updateInfo();
-            arenaUIController.updateStatusPanel();
-            ArenaAnimationManager.showBuffDisabledAnimation(atkee.fighterInfo.fightBuffInfoVec, atkee.fighterSide);
-        };
-        var getBurstList:Function = function (param1:uint):Array {
-            var _loc2_:Array = [];
-            ServerMessager.addMessage("连击次数为: " + param1 + "次");
-            switch (param1) {
-                case 2:
-                    _loc2_ = [1];
-                    break;
-                case 3:
-                    _loc2_ = [1];
-                    break;
-                case 4:
-                    _loc2_ = [1];
-                    break;
-                case 5:
-                    _loc2_ = [1];
-                    break;
-                case 6:
-                    _loc2_ = [0, 0, 0, 0, 0, 1];
-                    break;
-                case 7:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 8:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 9:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 10:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 11:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 12:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 13:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 14:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 15:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 16:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 17:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 18:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 19:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 20:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 21:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 22:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 23:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 24:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 25:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 26:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 27:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 28:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 29:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                case 30:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-                    break;
-                default:
-                    _loc2_ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-            }
-            return _loc2_;
-        };
         onFighterActionEnd = function (param1:FighterEvent):void {
             var _loc2_:Fighter = param1.target as Fighter;
             _loc2_.removeEventListener(FighterEvent.ACTION_END, onFighterActionEnd);
+            if (_loc2_ == atker) atker.removeEventListener(FighterEvent.HIT, onAtkerHit);
             var _loc3_:FighterTurnResultInfo = atker.fighterTurnResultInfo;
             var _loc4_:SkillInfo;
             if ((Boolean(_loc4_ = atker.fighterInfo.getSkillInfo(_loc3_.skillId))) && _loc4_.categoryId == SkillCategoryValue.BUF_VALUE) {
@@ -280,6 +128,34 @@ public class FightTurnResultParser extends EventDispatcher {
             }
         }
         this.updateMainPosition(Vector.<Fighter>([this.atker, this.atkee]), adjustPositionComplete);
+    }
+
+    private function onAtkerHit(hit:FighterEvent):void {
+        var result:TurnResultInfo = parsingTurnResultInfo;
+        var skill:SkillInfo = atker.fighterInfo.getSkillInfo(atker.fighterTurnResultInfo.skillId);
+        if (skill.categoryId != SkillCategoryValue.BUF_VALUE) {
+            if (hit.isLastHit) atkee.takeAction();
+            else atkee.sectionSkill();
+
+            var damage:int = int(result.changedHp / hit.hitCount);
+            if (hit.isLastHit) damage += result.changedHp % hit.hitCount;
+            ArenaAnimationManager.showAtkeeHpReduceSplash(atkee, result, damage);
+            if (hit.isLastHit && skill.category == SkillCategoryName.POW) {
+                ArenaAnimationManager.createAnimation(ArenaAnimationType.POWSKILLHIT);
+            }
+        }
+
+        if (hit.hitIndex == 1) {
+            if (result.atkTimes > 1) ServerMessager.addMessage("连击次数为: " + result.atkTimes + "次");
+            if (result.isCritical) ArenaAnimationManager.createAnimation(ArenaAnimationType.BAOJI);
+            ArenaAnimationManager.environmentFeedback(atker, _scene.mapModel, _scene.arenaData.isDoubleMode);
+        }
+        if (!hit.isLastHit) return;
+
+        atkee.updateInfo();
+        atker.updateInfo();
+        _scene.arenaUIController.updateStatusPanel();
+        ArenaAnimationManager.showBuffDisabledAnimation(atkee.fighterInfo.fightBuffInfoVec, atkee.fighterSide);
     }
 
     private function updateMainPosition(param1:Vector.<Fighter>, param2:Function):void {

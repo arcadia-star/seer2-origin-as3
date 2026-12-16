@@ -1,5 +1,5 @@
 package com.taomee.seer2.app.arena {
-import com.taomee.seer2.app.arena.data.AnimiationHitInfo;
+import com.taomee.seer2.app.arena.events.FighterEvent;
 import com.taomee.seer2.app.arena.util.FighterActionType;
 import com.taomee.seer2.app.arena.util.HitInfoConfig;
 import com.taomee.seer2.core.animation.IAnimation;
@@ -10,13 +10,16 @@ import flash.display.FrameLabel;
 import flash.display.MovieClip;
 import flash.display.Sprite;
 import flash.events.Event;
-import flash.utils.setTimeout;
+
+import seer2.next.entry.DynSwitch;
 
 public class FighterAnimation extends Sprite implements IAnimation {
 
     public static const EVT_END:String = "end";
 
     public static const EVT_HIT:String = "fighterHit";
+
+    private static const MODE_ATTACK:String = "attack";
 
     private static const MODE_STOP_IDLE:String = "stopIdle";
 
@@ -38,6 +41,9 @@ public class FighterAnimation extends Sprite implements IAnimation {
     private var _fighterResourceId:uint;
 
     private var _moviePlayer:FighterMoviePlayer;
+
+    private var _hitFrames:Array;
+    private var _nextHit:int;
 
     public function FighterAnimation() {
         super();
@@ -107,29 +113,27 @@ public class FighterAnimation extends Sprite implements IAnimation {
         return param1;
     }
 
-    private function calculateMode(param1:String):String {
-        var _loc2_:String = MODE_BLANK;
-        switch (param1) {
+    private function calculateMode(label:String):String {
+        switch (label) {
             case FighterActionType.IDLE:
-                _loc2_ = MODE_REPLAY;
-                break;
+                return MODE_REPLAY;
             case FighterActionType.ATK_BUF:
             case FighterActionType.ATK_PHY:
             case FighterActionType.ATK_POW:
             case FighterActionType.INTERCOURSE:
             case FighterActionType.ATK_SPE:
+                return MODE_ATTACK;
             case FighterActionType.MISS:
             case FighterActionType.UNDER_ATK:
             case FighterActionType.PRESENT:
             case FighterActionType.CHANGE_STATUS:
-                _loc2_ = MODE_STOP_IDLE;
-                break;
+                return MODE_STOP_IDLE;
             case FighterActionType.ABOUT_TO_DIE:
             case FighterActionType.DEAD:
             case FighterActionType.WIN:
-                _loc2_ = MODE_STOP_LAST_FRAME;
+                return MODE_STOP_LAST_FRAME;
         }
-        return _loc2_;
+        return MODE_BLANK;
     }
 
     public function gotoLabel(param1:String):void {
@@ -142,33 +146,36 @@ public class FighterAnimation extends Sprite implements IAnimation {
         this._mc.gotoAndStop(this._currentLabel);
     }
 
-    private function onFrameConstructed(param1:Event):void {
-        var onActionPlay:Function = null;
-        var dispatchHitEvent:Function = null;
-        var hitInfo:AnimiationHitInfo = null;
-        var time:Number = NaN;
-        var evt:Event = param1;
-        onActionPlay = function ():void {
-            removeActionPlayEventListener();
-            doActionEnd();
-        };
-        dispatchHitEvent = function ():void {
-            dispatchEvent(new Event(EVT_HIT));
-        };
-        if (this._mc != null && this._mc.numChildren > 0) {
-            this._mc.removeEventListener(Event.FRAME_CONSTRUCTED, this.onFrameConstructed);
-            this._actionAnimation = this._mc.getChildAt(0) as MovieClip;
-            if (this._currentLabel == FighterActionType.ATK_PHY || this._currentLabel == FighterActionType.ATK_BUF || this._currentLabel == FighterActionType.ATK_SPE || this._currentLabel == FighterActionType.ATK_POW || this._currentLabel == FighterActionType.INTERCOURSE) {
-                hitInfo = HitInfoConfig.getHitData(this._fighterResourceId);
-                time = hitInfo.getHitValue(this._currentLabel) * ClientConfig.timeRate;
-                setTimeout(dispatchHitEvent, time);
+    private function onFrameConstructed(event:Event):void {
+        if (!_mc || !_mc.numChildren) return;
+        _mc.removeEventListener(Event.FRAME_CONSTRUCTED, onFrameConstructed);
+        _actionAnimation = _mc.getChildAt(0) as MovieClip;
+
+        if (_mode == MODE_ATTACK) {
+            _hitFrames = HitInfoConfig.getHitData(_fighterResourceId).getHitArray(_currentLabel, DynSwitch.hitDmgMode);
+            _nextHit = 0;
+            var lastFrame:int = _hitFrames[_hitFrames.length - 1];
+            if (lastFrame > _actionAnimation.totalFrames) {
+                throw new RangeError("精灵 " + _fighterResourceId + " " + _currentLabel +
+                        " 打击帧 " + lastFrame + " 超出动作总帧数 " + _actionAnimation.totalFrames);
             }
-            this.playAnimation(onActionPlay);
+            playAnimation(doActionEnd, onAttackFrame);
+            onAttackFrame();
+        } else {
+            playAnimation(doActionEnd);
         }
     }
 
-    private function playAnimation(param1:Function = null):void {
-        this._moviePlayer = new FighterMoviePlayer(this._actionAnimation, param1, ClientConfig.timeRate);
+    private function onAttackFrame():void {
+        // 一次更新可能跨过多个打击点，按顺序逐个触发。
+        while (_nextHit < _hitFrames.length && _hitFrames[_nextHit] <= _actionAnimation.currentFrame) {
+            _nextHit++;
+            dispatchEvent(FighterEvent.hit(EVT_HIT, _nextHit, _hitFrames.length));
+        }
+    }
+
+    private function playAnimation(complete:Function, updateFrame:Function = null):void {
+        _moviePlayer = new FighterMoviePlayer(_actionAnimation, complete, ClientConfig.timeRate, 1, updateFrame);
     }
 
     private function removeActionPlayEventListener():void {
@@ -179,7 +186,8 @@ public class FighterAnimation extends Sprite implements IAnimation {
     }
 
     private function doActionEnd():void {
-        if (this._mode == MODE_STOP_IDLE) {
+        _moviePlayer = null;
+        if (_mode == MODE_ATTACK || _mode == MODE_STOP_IDLE) {
             this.gotoLabel(FighterActionType.IDLE);
         } else if (this._mode == MODE_STOP_LAST_FRAME) {
             this._actionAnimation.stop();
@@ -190,7 +198,6 @@ public class FighterAnimation extends Sprite implements IAnimation {
     }
 
     private function onReplayComplete():void {
-        this.removeActionPlayEventListener();
         this.playAnimation(this.onReplayComplete);
     }
 
@@ -210,6 +217,7 @@ public class FighterAnimation extends Sprite implements IAnimation {
         this.removeActionPlayEventListener();
         this._actionAnimation = null;
         if (this._mc != null) {
+            _mc.removeEventListener(Event.FRAME_CONSTRUCTED, onFrameConstructed);
             try {
                 this._mc.gotoAndStop(FighterActionType.BLANK);
             } catch (e:*) {

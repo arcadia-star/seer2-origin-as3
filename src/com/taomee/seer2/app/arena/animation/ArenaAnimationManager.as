@@ -84,43 +84,21 @@ public class ArenaAnimationManager {
         }
     }
 
-    public static function showAtkeeHpReduceSplash(param1:Fighter, param2:TurnResultInfo, param3:Number = 1):void {
-        var _loc6_:HpDecreaseAnimation = null;
-        var _loc4_:int = int(param1.fighterInfo.hp);
-        var _loc5_:int;
-        if ((_loc5_ = int(param2.changedHp * param3)) > 0) {
-            if (param1.x == 0) {
-                _loc6_ = ArenaAnimationManager.createAnimation(ArenaAnimationType.HPDECREASE, {
-                    "reducedHp": _loc5_,
-                    "initChangeHp": param2.changedHp,
-                    "fighter": param1,
-                    "fightSide": FightSide.LEFT,
-                    "isBaoJi": param2.isCritical,
-                    "skillTypeRelation": param2.skillTypeDelation
-                }) as HpDecreaseAnimation;
-            } else {
-                _loc6_ = ArenaAnimationManager.createAnimation(ArenaAnimationType.HPDECREASE, {
-                    "reducedHp": _loc5_,
-                    "initChangeHp": param2.changedHp,
-                    "fighter": param1,
-                    "fightSide": FightSide.RIGHT,
-                    "isBaoJi": param2.isCritical,
-                    "skillTypeRelation": param2.skillTypeDelation
-                }) as HpDecreaseAnimation;
-            }
-        } else if (_loc5_ == 0) {
-            if (param2.atkTimes == 0) {
-                if (param1.x == 0) {
-                    ArenaAnimationManager.createAnimation(ArenaAnimationType.MISS, {"side": FightSide.LEFT});
-                } else {
-                    ArenaAnimationManager.createAnimation(ArenaAnimationType.MISS, {"side": FightSide.RIGHT});
-                }
-            } else if (param1.x == 0) {
-                ArenaAnimationManager.createAnimation(ArenaAnimationType.ABSORT, {"side": FightSide.LEFT});
-            } else {
-                ArenaAnimationManager.createAnimation(ArenaAnimationType.ABSORT, {"side": FightSide.RIGHT});
-            }
+    public static function showAtkeeHpReduceSplash(fighter:Fighter, result:TurnResultInfo, damage:int):void {
+        var side:int = fighter.x == 0 ? FightSide.LEFT : FightSide.RIGHT;
+        // 只有整次攻击无伤害时才显示闪避或吸收，均分出的 0 仍是伤害数字。
+        if (result.changedHp == 0) {
+            createAnimation(result.atkTimes == 0 ? ArenaAnimationType.MISS : ArenaAnimationType.ABSORT, {side: side});
+            return;
         }
+        createAnimation(ArenaAnimationType.HPDECREASE, {
+            reducedHp: damage,
+            initChangeHp: result.changedHp,
+            fighter: fighter,
+            fightSide: side,
+            isBaoJi: result.isCritical,
+            skillTypeRelation: result.skillTypeDelation
+        });
     }
 
     public static function showBuffDisabledAnimation(param1:Vector.<FighterBuffInfo>, param2:int):void {
