@@ -336,18 +336,11 @@ public class Fighter extends AnimateElement {
         }
     }
 
+    // 中间段只重播受击动作，最后一段才由 takeAction 判定濒死、死亡并通知回合结束。
     public function sectionSkill():void {
-        var _loc1_:int = int(this._fighterInfo.hp);
-        var _loc2_:int = int(this._fighterTurnResultInfo.hp);
-        var _loc3_:int = int(this._fighterTurnResultInfo.maxHp);
-        if (_loc2_ < _loc3_ * 0.2) {
-            this._currentAction = FighterActionType.ABOUT_TO_DIE;
-        } else if (_loc2_ <= _loc1_) {
-            this._currentAction = FighterActionType.UNDER_ATK;
-        } else {
-            this._currentAction = FighterActionType.MISS;
-        }
-        super.action = this._currentAction;
+        _fighterAnimation.removeEventListener(FighterAnimation.EVT_END, onActionEnd);
+        _currentAction = FighterActionType.UNDER_ATK;
+        super.action = _currentAction;
     }
 
     private function playAtkAction(param1:int):void {
@@ -377,16 +370,22 @@ public class Fighter extends AnimateElement {
         }
     }
 
-    private function onHit(param1:Event):void {
-        this._fighterAnimation.removeEventListener(FighterAnimation.EVT_HIT, this.onHit);
-        if (this._turnResultInfo.atkTimes > 0) {
-            if (this._currentSkillInfo.category != SkillCategoryName.POW) {
-                this.playSkillSound(this._currentSkillInfo.id);
-            }
-            this.playSkillEffect(this._fighterTurnResultInfo.skillId);
+    private function onHit(event:FighterEvent):void {
+        var count:int = event.hitCount;
+        if (_turnResultInfo.atkTimes == 0 || _turnResultInfo.changedHp == 0 || _currentSkillInfo.category == SkillCategoryName.BUF) {
+            count = 1;
         }
-        this.dispatchActionEvent(FighterEvent.HIT);
-        param1.stopImmediatePropagation();
+
+        var hit:FighterEvent = FighterEvent.hit(FighterEvent.HIT, event.hitIndex, count);
+        if (hit.isLastHit) _fighterAnimation.removeEventListener(FighterAnimation.EVT_HIT, onHit);
+        if (_turnResultInfo.atkTimes > 0) {
+            if (hit.hitIndex == 1 && _currentSkillInfo.category != SkillCategoryName.POW) {
+                playSkillSound(_currentSkillInfo.id);
+            }
+            if (hit.isLastHit) playSkillEffect(_fighterTurnResultInfo.skillId);
+        }
+        dispatchEvent(hit);
+        event.stopImmediatePropagation();
     }
 
     private function onActionEnd(param1:Event):void {
@@ -394,9 +393,7 @@ public class Fighter extends AnimateElement {
             this.onDisapper(this._changeFighterSide);
             this._fighterInfo.isChangeStatus = 0;
         }
-        if (this._fighterAnimation.hasEventListener(FighterAnimation.EVT_HIT)) {
-            this._fighterAnimation.removeEventListener(FighterAnimation.EVT_HIT, this.onHit);
-        }
+        this._fighterAnimation.removeEventListener(FighterAnimation.EVT_HIT, this.onHit);
         this._fighterAnimation.removeEventListener(FighterAnimation.EVT_END, this.onActionEnd);
         this.dispatchActionEvent(FighterEvent.ACTION_END);
     }

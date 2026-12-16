@@ -1,16 +1,9 @@
 package seer2.next.fight.ui {
-import com.taomee.seer2.app.arena.data.AnimiationHitInfo;
-import com.taomee.seer2.app.arena.util.FighterActionType;
 import com.taomee.seer2.app.arena.util.HitInfoConfig;
-import com.taomee.seer2.app.arena.util.SkillCategoryName;
 import com.taomee.seer2.app.config.PetSkinConfig;
-
 import seer2.next.entry.DynSwitch;
 
 public class FightUIUtil {
-    public function FightUIUtil() {
-    }
-
     public static function skinnedMonster(side:int, monster:int):int {
         //皮肤系统
         if (side === 1) {
@@ -23,29 +16,27 @@ public class FightUIUtil {
     }
 
     public static function hitArray(side:int, monster:int, category:String):Array {
-        var hitInfo:AnimiationHitInfo = HitInfoConfig.getHitData(FightUIUtil.skinnedMonster(side, monster));
-        if (DynSwitch.hitDmgMode) {
-            return hitInfo.getHitArray(playLabel(category));
-        }
-        else {
-            return [hitInfo.getHitValue(playLabel(category))];
-        }
+        var id:int = skinnedMonster(side, monster);
+        return HitInfoConfig.getHitData(id).getHitArray(category, DynSwitch.hitDmgMode);
     }
 
-    public static function playLabel(category:String):String {
-        switch (category) {
-            case SkillCategoryName.PHY:
-                return FighterActionType.ATK_PHY;
-            case SkillCategoryName.POW:
-                return FighterActionType.ATK_POW;
-            case SkillCategoryName.POW_INTERCOURSE_VALUE:
-                return FighterActionType.INTERCOURSE;
-            case SkillCategoryName.BUF:
-                return FighterActionType.ATK_BUF;
-            case SkillCategoryName.SPE:
-                return FighterActionType.ATK_SPE;
+    // 官服只给总伤害。单点按实际连击数分段，多点则每帧一段。
+    public static function buildHits(frames:Array, damage:int, atkTimes:int):Array {
+        if (atkTimes == 0) return [{frame: frames[0], damages: [0]}];
+
+        var count:int = frames.length == 1 ? atkTimes : frames.length;
+        var eachDamage:int = int(damage / count);
+        var amounts:Array = [];
+        for (var i:int = 0; i < count; i++) amounts.push(eachDamage);
+        amounts[count - 1] += damage % count;
+
+        if (frames.length == 1) return [{frame: frames[0], damages: amounts}];
+
+        var points:Array = [];
+        for (i = 0; i < frames.length; i++) {
+            points.push({frame: frames[i], damages: [amounts[i]]});
         }
-        return FighterActionType.ATK_PHY;
+        return points;
     }
 }
 }
