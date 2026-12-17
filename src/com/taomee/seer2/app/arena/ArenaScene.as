@@ -10,6 +10,7 @@ import com.taomee.seer2.app.arena.controller.IFightController;
 import com.taomee.seer2.app.arena.data.ArenaDataInfo;
 import com.taomee.seer2.app.arena.data.FightResultInfo;
 import com.taomee.seer2.app.arena.data.FighterTeam;
+import com.taomee.seer2.app.arena.decoration.DecorationControl;
 import com.taomee.seer2.app.arena.events.FightStartEvent;
 import com.taomee.seer2.app.arena.resource.ArenaResourceLoader;
 import com.taomee.seer2.app.arena.util.FightMode;
@@ -18,6 +19,7 @@ import com.taomee.seer2.app.gameRule.door.support.PVPDoorSupport;
 import com.taomee.seer2.app.net.CommandSet;
 import com.taomee.seer2.app.net.Connection;
 import com.taomee.seer2.app.popup.AlertManager;
+import com.taomee.seer2.core.loader.resource_internal;
 import com.taomee.seer2.core.net.MessageEvent;
 import com.taomee.seer2.core.scene.BaseScene;
 import com.taomee.seer2.core.scene.LayerManager;
@@ -25,7 +27,6 @@ import com.taomee.seer2.core.scene.SceneManager;
 
 import flash.display.Sprite;
 import flash.events.Event;
-import flash.utils.setTimeout;
 
 import seer2.next.fight.auto.AutoFightPanel;
 
@@ -33,6 +34,8 @@ public class ArenaScene extends BaseScene {
 
 
     private var _arenaData:ArenaDataInfo;
+    private var _loader:ArenaResourceLoader;
+    private var _interrupted:Boolean;
 
     private var _fightController:IFightController;
 
@@ -65,6 +68,13 @@ public class ArenaScene extends BaseScene {
     }
 
     override public function dispose():void {
+        ActorManager.removeEventListener(ActorEvent.ACTOR_SYNC_SVR, onActorSyncSvr);
+        stopListeningForFightEnd();
+        if (_loader) {
+            _loader.resource_internal::cancel();
+            _loader = null;
+            if (!_fightController && DecorationControl._isShowDecoration) DecorationControl.dispose();
+        }
         if (this._fightController != null) {
             this._fightController.dispose();
             this._fightController = null;
@@ -100,56 +110,60 @@ public class ArenaScene extends BaseScene {
         this._weatherController.updateWeather(param1);
     }
 
-    private function onActorSyncSvr(param1:ActorEvent):void {
-        var arenaResourceLoader:ArenaResourceLoader = null;
-        var scene:ArenaScene = null;
-        var interruptFlag:Boolean = false;
-        var onGetInfoComplete:Function = null;
-        var startLoadingFightResource:Function = null;
-        var onFightEnd:Function = null;
-        var onArenaLoadingBarClose:Function = null;
-        var evt:ActorEvent = param1;
-        onGetInfoComplete = function ():void {
-            arenaResourceLoader = ArenaResourceLoader.instance;
-            ArenaResourceLoader.addLoadingBar();
-            FightManager.dispatchEvent(new FightStartEvent(FightStartEvent.FIGHT_LOADING_START));
-            arenaResourceLoader.updateLoadingBarShowData(onArenaLoadingBarClose, leftTeam.mainFighterInfo, rightTeam.mainFighterInfo, leftTeam.subFighterInfo, rightTeam.subFighterInfo, _arenaData);
-            setTimeout(startLoadingFightResource, 2500);
-        };
-        startLoadingFightResource = function ():void {
-            arenaResourceLoader.loadFightResource(leftTeam, rightTeam, _arenaData);
-        };
-        onFightEnd = function (param1:MessageEvent):void {
-            var _loc2_:FightResultInfo = new FightResultInfo(param1.message.getRawData());
-            _loc2_.updateWinnerSider(fightMode, leftTeam, rightTeam);
-            if (FightManager.currentFightRecord != null) {
-                FightManager.currentFightRecord.endReason = _loc2_.endReason;
-                FightManager.currentFightRecord.fightResult = _loc2_.showWinnerSider;
-            }
-            interruptFlag = true;
-        };
-        onArenaLoadingBarClose = function ():void {
-            Connection.removeCommandListener(CommandSet.FIGHT_END_1507, onFightEnd);
-            if (interruptFlag) {
-                AlertManager.showAutoCloseAlert("对手已逃跑", 3, exitFight);
-            } else {
-                _arenaUIController = new ArenaUIController(scene);
-                _fightController = new FightController(scene);
-                updateWeather(_arenaData.fightWeather);
-                _arenaUIController.startActiveFighter();
-                _fightController.startFighter();
-            }
-            FightManager.dispatchEvent(new FightStartEvent(FightStartEvent.FIGHT_LOADING_END));
-        };
-        ActorManager.removeEventListener(ActorEvent.ACTOR_SYNC_SVR, this.onActorSyncSvr);
+    private function onActorSyncSvr(event:ActorEvent):void {
+        ActorManager.removeEventListener(ActorEvent.ACTOR_SYNC_SVR, onActorSyncSvr);
         completeMap();
-        scene = this;
-        interruptFlag = false;
         DialogPanel.hide();
-        Connection.addCommandListener(CommandSet.FIGHT_END_1507, onFightEnd);
-        new ArenaResourceLoadCMD(this._arenaData, onGetInfoComplete, this, function ():void {
-            Connection.removeCommandListener(CommandSet.FIGHT_END_1507, onFightEnd);
-        }).send();
+        Connection.addCommandListener(CommandSet.FIGHT_END_1507, onLoadingFightEnd);
+        new ArenaResourceLoadCMD(_arenaData, onTeamsReady, this, stopListeningForFightEnd).send();
+    }
+
+    private function onTeamsReady():void {
+        loadArenaResources(startFight, _arenaData);
+    }
+
+    protected function loadArenaResources(ready:Function, showData:ArenaDataInfo = null):void {
+        _loader = ArenaResourceLoader.instance;
+        _loader.resource_internal::onFailure = onResourceFailure;
+        ArenaResourceLoader.addLoadingBar();
+        if (showData) FightManager.dispatchEvent(new FightStartEvent(FightStartEvent.FIGHT_LOADING_START));
+        _loader.updateLoadingBarShowData(ready, leftTeam.mainFighterInfo, rightTeam.mainFighterInfo,
+                leftTeam.subFighterInfo, rightTeam.subFighterInfo, showData);
+        _loader.loadFightResource(leftTeam, rightTeam, arenaData);
+    }
+
+    private function stopListeningForFightEnd():void {
+        Connection.removeCommandListener(CommandSet.FIGHT_END_1507, onLoadingFightEnd);
+    }
+
+    private function onLoadingFightEnd(event:MessageEvent):void {
+        var result:FightResultInfo = new FightResultInfo(event.message.getRawData());
+        result.updateWinnerSider(fightMode, leftTeam, rightTeam);
+        if (FightManager.currentFightRecord != null) {
+            FightManager.currentFightRecord.endReason = result.endReason;
+            FightManager.currentFightRecord.fightResult = result.showWinnerSider;
+        }
+        _interrupted = true;
+    }
+
+    private function onResourceFailure(reason:String):void {
+        stopListeningForFightEnd();
+        FightManager.dispatchEvent(new FightStartEvent(FightStartEvent.FIGHT_LOADING_END));
+        AlertManager.showAutoCloseAlert("战斗精灵加载失败：" + reason, 5, exitFight);
+    }
+
+    private function startFight():void {
+        stopListeningForFightEnd();
+        if (_interrupted) {
+            AlertManager.showAutoCloseAlert("对手已逃跑", 3, exitFight);
+        } else {
+            _arenaUIController = new ArenaUIController(this);
+            _fightController = new FightController(this);
+            updateWeather(_arenaData.fightWeather);
+            _arenaUIController.startActiveFighter();
+            _fightController.startFighter();
+        }
+        FightManager.dispatchEvent(new FightStartEvent(FightStartEvent.FIGHT_LOADING_END));
     }
 
     public function sortAllFighters():void {

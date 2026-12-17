@@ -1,20 +1,20 @@
 package com.taomee.seer2.core.cache {
 import com.taomee.seer2.core.loader.ContentInfo;
-
+import com.taomee.seer2.core.loader.LoadType;
 import flash.display.DisplayObject;
-
 import org.taomee.utils.DomainUtil;
 
-internal class PhasorParse extends CacheImpl {
+internal final class PhasorParse extends ResourceCache {
+    private var _symbol:String;
 
-
-    public function PhasorParse() {
-        super();
+    public function PhasorParse(symbol:String, limit:int) {
+        super(LoadType.DOMAIN, limit);
+        _symbol = symbol;
     }
 
-    override protected function parseOutput(param1:String, param2:String, param3:Function, param4:CacheInfo, param5:* = null):void {
-        var _loc6_:DisplayObject = DomainUtil.getDisplayObject(name, param4.content);
-        param3(new ContentInfo(param1, param2, _loc6_, param4.domain, param5));
+    override public function output(value:ContentInfo, data:*):ContentInfo {
+        var display:DisplayObject = DomainUtil.getDisplayObject(_symbol, value.domain);
+        return new ContentInfo(value.url, type, display, value.domain, data);
     }
 }
 }

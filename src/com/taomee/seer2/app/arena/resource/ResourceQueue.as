@@ -1,155 +1,168 @@
 package com.taomee.seer2.app.arena.resource {
 import com.taomee.seer2.app.arena.resource.events.ResourceQueueEvent;
 import com.taomee.seer2.core.cache.CacheManager;
+import com.taomee.seer2.core.cache.CacheType;
 import com.taomee.seer2.core.loader.ContentInfo;
 import com.taomee.seer2.core.loader.QueueLoader;
-
+import com.taomee.seer2.core.loader.QueuePriority;
+import com.taomee.seer2.core.loader.resource_internal;
+import flash.display.MovieClip;
 import flash.events.EventDispatcher;
 import flash.events.ProgressEvent;
 
 public class ResourceQueue extends EventDispatcher {
-
-
-    private var _itemVec:Vector.<ResourceDefinition>;
-
-    private var _cacheVec:Vector.<ResourceDefinition>;
-
-    private var _isStart:Boolean;
-
-    private var _loadedCount:int;
-
-    private var _totalToLoad:int;
-
-    private var _mainLoadedPercent:Number;
-
-    private var _subLoadedPercent:Number;
+    private const _items:Vector.<ResourceDefinition> = new Vector.<ResourceDefinition>();
+    private var _started:Boolean;
+    private var _cancelled:Boolean;
+    private var _finished:int;
+    private var _progress:Number = 0;
+    internal var failure:String;
 
     public function ResourceQueue() {
-        super(this);
-        this._itemVec = new Vector.<ResourceDefinition>();
-        this._cacheVec = new Vector.<ResourceDefinition>();
-        this._isStart = false;
-        this._loadedCount = 0;
+        super();
     }
 
-    public function addItem(param1:String, param2:String, param3:Function):void {
-        if (this._isStart == false) {
-            this._itemVec.push(new ResourceDefinition(param1, param2, param3));
-        }
+    public function addItem(type:String, url:String, complete:Function):void {
+        add(new ResourceDefinition(type, url, complete, false, QueuePriority.STANDARD));
     }
 
-    public function addCache(param1:String, param2:String, param3:Function):void {
-        if (this._isStart == false) {
-            this._cacheVec.push(new ResourceDefinition(param1, param2, param3));
-        }
+    public function addCache(type:String, url:String, complete:Function):void {
+        var priority:int = type == CacheType.SOUND ? QueuePriority.LOW : QueuePriority.STANDARD;
+        add(new ResourceDefinition(type, url, complete, true, priority));
+    }
+
+    resource_internal function addFighter(url:String, complete:Function, active:Boolean):void {
+        add(new ResourceDefinition(CacheType.PET, url, complete, true,
+                active ? QueuePriority.COERCE : QueuePriority.HIGH, true));
+    }
+
+    private function add(item:ResourceDefinition):void {
+        if (_started) throw new Error("战斗队列已启动: " + item.url);
+        _items.push(item);
     }
 
     public function startLoad():void {
-        this._totalToLoad = this._itemVec.length + this._cacheVec.length;
-        this._isStart = true;
+        if (_started) throw new Error("战斗队列重复启动");
+        _started = true;
         dispatchEvent(new ResourceQueueEvent(ResourceQueueEvent.QUEUE_START));
-        this.startLoadResource();
-        this.startLoadCache();
-        this._mainLoadedPercent = 0;
-        this._subLoadedPercent = 0;
-    }
-
-    private function startLoadResource():void {
-        var _loc1_:ResourceDefinition = null;
-        for each(_loc1_ in this._itemVec) {
-            _loc1_.addEventListener(ProgressEvent.PROGRESS, this.onResourceProgress);
-            _loc1_.addEventListener(ResourceQueueEvent.ITEM_COMPLETE, this.onResourceLoaded);
-            QueueLoader.load(_loc1_.url, _loc1_.type, _loc1_.completeHandler, this.onResourceError, null, 2, null, _loc1_.progressHandler);
+        if (_cancelled) return;
+        if (!_items.length) {
+            notifyProgress();
+            dispatchEvent(new ResourceQueueEvent(ResourceQueueEvent.QUEUE_COMPLETE));
+            return;
+        }
+        // 全局队列有空位时会立即下载，因此要先收齐两队，再按优先级提交。
+        for (var priority:int = QueuePriority.COERCE; priority <= QueuePriority.LOW; ++priority) {
+            for each (var item:ResourceDefinition in _items) {
+                if (_cancelled) return;
+                if (item.priority == priority) startItem(item);
+            }
         }
     }
 
-    private function startLoadCache():void {
-        var _loc1_:ResourceDefinition = null;
-        for each(_loc1_ in this._cacheVec) {
-            _loc1_.addEventListener(ProgressEvent.PROGRESS, this.onResourceProgress);
-            _loc1_.addEventListener(ResourceQueueEvent.ITEM_COMPLETE, this.onResourceLoaded);
-            CacheManager.getContent(_loc1_.url, _loc1_.type, _loc1_.completeHandler, this.onResourceError, null, 2, null, _loc1_.progressHandler);
+    private function startItem(item:ResourceDefinition):void {
+        // 每个订阅都有独立回调，同地址也能单独撤销、单独创建精灵实例。
+        item.callback = function(info:ContentInfo):void {
+            if (_cancelled || !item.callback) return;
+            if (item.cached && (item.type == CacheType.PET || item.type == CacheType.EFFECT)
+                    && !(info.content is MovieClip)) {
+                failed(item, "缺少动画元件 " + item.type);
+                return;
+            }
+            item.complete(info);
+            finishItem(item);
+        };
+        var onError:Function = function(info:ContentInfo):void {
+            if (!_cancelled && item.callback != null) failed(item, info.resource_internal::failureReason);
+        };
+        var onBytes:Function = function(event:ProgressEvent):void {
+            if (!_cancelled && item.callback != null && event.bytesTotal > 0) {
+                advance(item, Math.min(1, event.bytesLoaded / event.bytesTotal));
+            }
+        };
+        if (!item.url) {
+            failed(item, "资源地址为空");
+        } else if (item.cached) {
+            CacheManager.getContent(item.url, item.type, item.callback, onError, null, item.priority, null, onBytes);
+        } else {
+            QueueLoader.load(item.url, item.type, item.callback, onError, null, item.priority, null, onBytes);
         }
     }
 
-    private function onResourceProgress(param1:ProgressEvent):void {
-        this._subLoadedPercent = param1.bytesLoaded / param1.bytesTotal;
-        dispatchEvent(param1.clone());
+    private function advance(item:ResourceDefinition, ratio:Number):void {
+        if (ratio <= item.progress) return;
+        var before:int = getLoadedPercent();
+        _progress += ratio - item.progress;
+        item.progress = ratio;
+        if (before != getLoadedPercent()) notifyProgress();
+    }
+
+    private function notifyProgress():void {
+        dispatchEvent(new ProgressEvent(ProgressEvent.PROGRESS, false, false, getLoadedPercent(), 100));
     }
 
     public function getLoadedPercent():int {
-        return int((this._mainLoadedPercent + this._subLoadedPercent / this._totalToLoad) * 100);
+        if (!_started || _cancelled) return 0;
+        // 收到最后一个字节时 SWF 可能还在解析。
+        if (_finished == _items.length) return 100;
+        return Math.min(99, int(100 * _progress / _items.length));
     }
 
-    private function onResourceError(param1:ContentInfo):void {
-        dispatchEvent(new ResourceQueueEvent(ResourceQueueEvent.QUEUE_ERROR));
-        ++this._loadedCount;
-        this._mainLoadedPercent = this._loadedCount / this._totalToLoad;
-        this.checkQueueComplete();
-    }
-
-    private function onResourceLoaded(param1:ResourceQueueEvent):void {
-        var _loc2_:ResourceDefinition = param1.target as ResourceDefinition;
-        _loc2_.removeEventListener(ProgressEvent.PROGRESS, this.onResourceProgress);
-        _loc2_.removeEventListener(ResourceQueueEvent.ITEM_COMPLETE, this.onResourceLoaded);
-        ++this._loadedCount;
-        this._mainLoadedPercent = this._loadedCount / this._totalToLoad;
-        this.checkQueueComplete();
-    }
-
-    private function checkQueueComplete():void {
-        if (this._loadedCount >= this._totalToLoad) {
-            dispatchEvent(new ResourceQueueEvent(ResourceQueueEvent.QUEUE_COMPLETE));
+    private function finishItem(item:ResourceDefinition):void {
+        item.callback = null;
+        ++_finished;
+        if (_cancelled) return;
+        if (_finished == _items.length) {
+            notifyProgress();
+            if (!_cancelled) dispatchEvent(new ResourceQueueEvent(ResourceQueueEvent.QUEUE_COMPLETE));
+        } else {
+            advance(item, 1);
         }
+    }
+
+    private function failed(item:ResourceDefinition, reason:String):void {
+        var message:String = item.url + " [" + item.type + "] " + reason;
+        trace("[Arena] " + message);
+        if (!item.required) {
+            dispatchEvent(new ResourceQueueEvent(ResourceQueueEvent.ITEM_ERROR));
+            finishItem(item);
+            return;
+        }
+        failure = message;
+        item.callback = null;
+        cancelAll();
+        dispatchEvent(new ResourceQueueEvent(ResourceQueueEvent.QUEUE_ERROR));
     }
 
     public function cancelAll():void {
-        var _loc1_:ResourceDefinition = null;
-        var _loc2_:ResourceDefinition = null;
-        for each(_loc1_ in this._itemVec) {
-            QueueLoader.cancel(_loc1_.url, _loc1_.completeHandler);
+        _cancelled = true;
+        for each (var item:ResourceDefinition in _items) {
+            if (item.callback == null) continue;
+            if (item.cached) CacheManager.cancel(item.url, item.type, item.callback);
+            else QueueLoader.cancel(item.url, item.callback);
+            item.callback = null;
         }
-        for each(_loc2_ in this._cacheVec) {
-            CacheManager.cancel(_loc2_.url, _loc2_.type, _loc2_.completeHandler);
-        }
-        this._itemVec = new Vector.<ResourceDefinition>();
-        this._cacheVec = new Vector.<ResourceDefinition>();
     }
 }
 }
 
-import com.taomee.seer2.app.arena.resource.events.ResourceQueueEvent;
-import com.taomee.seer2.core.loader.ContentInfo;
-
-import flash.events.EventDispatcher;
-import flash.events.ProgressEvent;
-
-class ResourceDefinition extends EventDispatcher {
-
-
+class ResourceDefinition {
     public var type:String;
-
     public var url:String;
+    public var complete:Function;
+    public var cached:Boolean;
+    public var priority:int;
+    public var required:Boolean;
+    public var callback:Function;
+    public var progress:Number = 0;
 
-    private var _completeHandler:Function;
-
-    public function ResourceDefinition(param1:String, param2:String, param3:Function) {
-        super(this);
-        this.type = param1;
-        this.url = param2;
-        this._completeHandler = param3;
-    }
-
-    public function completeHandler(param1:ContentInfo):void {
-        this._completeHandler(param1);
-        dispatchEvent(new ResourceQueueEvent(ResourceQueueEvent.ITEM_COMPLETE));
-    }
-
-    public function progressHandler(param1:ProgressEvent):void {
-        dispatchEvent(param1.clone());
-    }
-
-    override public function toString():String {
-        return "Type: " + this.type + " Url: " + this.url;
+    public function ResourceDefinition(type:String, url:String, complete:Function,
+                                       cached:Boolean, priority:int, required:Boolean = false) {
+        this.type = type;
+        this.url = url;
+        this.complete = complete;
+        this.cached = cached;
+        this.priority = priority;
+        this.required = required;
     }
 }

@@ -1,7 +1,7 @@
 package com.taomee.seer2.core.loader {
 public class QueueLoader {
 
-    private static var _impl:QueueLoaderImpl = new QueueLoaderImpl();
+    private static var _impl:QueueLoaderImpl = new QueueLoaderImpl(6);
 
 
     public function QueueLoader() {
@@ -18,6 +18,14 @@ public class QueueLoader {
 
     public static function load(param1:String, param2:String, param3:Function, param4:Function = null, param5:* = null, param6:int = 2, param7:Function = null, param8:Function = null, param9:Boolean = false):void {
         _impl.load(param1, param2, param3, param4, param5, param6, param7, param8, param9);
+    }
+
+    resource_internal static function loadCached(url:String, type:String, complete:Function, error:Function, data:*, priority:int, open:Function, progress:Function, store:Function, output:Function):void {
+        _impl.load(url, type, complete, error, data, priority, open, progress, false, "", store, output);
+    }
+
+    resource_internal static function cancelCached(store:Function, type:String = null, url:String = null, complete:Function = null):void {
+        _impl.cancelCached(store, type, url, complete);
     }
 
     public static function addBef(param1:String, param2:String):void {

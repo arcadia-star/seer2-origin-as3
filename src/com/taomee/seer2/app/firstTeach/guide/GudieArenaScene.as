@@ -8,13 +8,11 @@ import com.taomee.seer2.app.arena.controller.IFightController;
 import com.taomee.seer2.app.arena.data.ArenaDataInfo;
 import com.taomee.seer2.app.arena.data.FighterTeam;
 import com.taomee.seer2.app.arena.events.FightStartEvent;
-import com.taomee.seer2.app.arena.resource.ArenaResourceLoader;
 import com.taomee.seer2.app.dialog.DialogPanel;
 import com.taomee.seer2.app.firstTeach.guide.controller.GudieArenaUIController;
 import com.taomee.seer2.app.firstTeach.guide.controller.GudieFightController;
 import com.taomee.seer2.app.popup.AlertManager;
 
-import flash.utils.setTimeout;
 
 public class GudieArenaScene extends ArenaScene {
 
@@ -26,8 +24,6 @@ public class GudieArenaScene extends ArenaScene {
     private var _arenaUIController:IArenaUIController;
 
     private var _weatherController:FightWeatherController;
-
-    private var arenaResourceLoader:ArenaResourceLoader;
 
     private var interruptFlag:Boolean = false;
 
@@ -43,14 +39,7 @@ public class GudieArenaScene extends ArenaScene {
     }
 
     private function onGetInfoComplete():void {
-        this.arenaResourceLoader = ArenaResourceLoader.instance;
-        ArenaResourceLoader.addLoadingBar();
-        this.arenaResourceLoader.updateLoadingBarShowData(this.onArenaLoadingBarClose, this.leftTeam.mainFighterInfo, this.rightTeam.mainFighterInfo, this.leftTeam.subFighterInfo, this.rightTeam.subFighterInfo);
-        setTimeout(this.startLoadingFightResource, 2500);
-    }
-
-    private function startLoadingFightResource():void {
-        this.arenaResourceLoader.loadFightResource(this.leftTeam, this.rightTeam, this._arenaData);
+        loadArenaResources(onArenaLoadingBarClose);
     }
 
     private function onArenaLoadingBarClose():void {

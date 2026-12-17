@@ -1,10 +1,11 @@
 package com.taomee.seer2.core.loader {
 import flash.display.Bitmap;
 import flash.display.Loader;
-import flash.display.LoaderInfo;
 import flash.events.ErrorEvent;
 import flash.events.Event;
 import flash.events.EventDispatcher;
+import flash.events.HTTPStatusEvent;
+import flash.events.IEventDispatcher;
 import flash.events.IOErrorEvent;
 import flash.events.ProgressEvent;
 import flash.events.SecurityErrorEvent;
@@ -13,260 +14,218 @@ import flash.net.URLLoader;
 import flash.net.URLRequest;
 import flash.system.ApplicationDomain;
 import flash.system.LoaderContext;
+import flash.utils.ByteArray;
+import flash.utils.clearTimeout;
+import flash.utils.setTimeout;
 
-internal class IntegrateLoader extends EventDispatcher {
+// 每次尝试使用独立实例。计时器、监听和传输生命周期完全一致。
+internal final class IntegrateLoader extends EventDispatcher {
+    private static const CONNECT_MS:int = 8000;
+    private static const DOMAIN_FIRST_BYTE_MS:int = 30000;
+    private static const IDLE_MS:int = 10000;
+    private static const DECODE_MS:int = 10000;
 
-
-    private var _info:QueueInfo;
-
-    private var _urlLoader:URLLoader;
-
-    private var _loader:Loader;
-
+    public const results:Vector.<ContentInfo> = new Vector.<ContentInfo>();
+    public var task:LoadTask;
+    public var retryable:Boolean;
+    private var _source:IEventDispatcher;
+    private var _url:URLLoader;
+    private var _display:Loader;
+    private var _swf:AirLoader;
     private var _sound:Sound;
+    private var _phase:String;
+    private var _timer:uint;
+    private var _received:Number = 0;
+    private var _status:int;
 
-    private var _module:AirLoader;
-
-    private var _loader2:Loader;
-
-    public function IntegrateLoader() {
-        super();
+    public function IntegrateLoader(task:LoadTask) {
+        this.task = task;
     }
 
-    public function dispose():void {
-        this.close();
-        if (this._urlLoader) {
-            this._urlLoader.removeEventListener(Event.OPEN, this.onOpen);
-            this._urlLoader.removeEventListener(Event.COMPLETE, this.onComplete);
-            this._urlLoader.removeEventListener(ProgressEvent.PROGRESS, this.onProgress);
-            this._urlLoader.removeEventListener(IOErrorEvent.IO_ERROR, this.onError);
-            this._urlLoader.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, this.onError);
+    public function load():void {
+        // 缓冲代理在 SWF 下载完成后才交付首字节。不要反复中止同一笔冷加载。
+        if (task.type == LoadType.DOMAIN) watch("first byte", DOMAIN_FIRST_BYTE_MS);
+        else watch("connect", CONNECT_MS);
+        try {
+            var request:URLRequest = new URLRequest(task.url);
+            switch (task.type) {
+                case LoadType.TEXT:
+                case LoadType.BINARY:
+                    _url = new URLLoader();
+                    _url.dataFormat = task.type;
+                    listen(_url);
+                    _url.load(request);
+                    break;
+                case LoadType.IMAGE:
+                case LoadType.DLL:
+                    _display = new Loader();
+                    listen(_display.contentLoaderInfo);
+                    var context:LoaderContext = task.type == LoadType.DLL ?
+                        new LoaderContext(false, ApplicationDomain.currentDomain) : null;
+                    _display.load(request, context);
+                    break;
+                case LoadType.SOUND:
+                    _sound = new Sound();
+                    listen(_sound);
+                    _sound.load(request);
+                    break;
+                case LoadType.MODULE:
+                case LoadType.SWF:
+                case LoadType.DOMAIN:
+                    _swf = new AirLoader();
+                    listen(_swf);
+                    _swf.load(request, task.type == LoadType.MODULE ? null : childContext());
+                    break;
+                default:
+                    throw new ArgumentError("Unknown LoadType: " + task.type);
+            }
+        } catch (e:Error) {
+            fail(e.toString(), false);
         }
-        if (this._loader) {
-            this._loader.contentLoaderInfo.removeEventListener(Event.OPEN, this.onOpen);
-            this._loader.contentLoaderInfo.removeEventListener(Event.COMPLETE, this.onComplete);
-            this._loader.contentLoaderInfo.removeEventListener(ProgressEvent.PROGRESS, this.onProgress);
-            this._loader.contentLoaderInfo.removeEventListener(IOErrorEvent.IO_ERROR, this.onError);
-        }
-        if (this._module) {
-            this._module.removeEventListener(Event.OPEN, this.onOpen);
-            this._module.removeEventListener(Event.COMPLETE, this.onComplete);
-            this._module.removeEventListener(ProgressEvent.PROGRESS, this.onProgress);
-            this._module.removeEventListener(IOErrorEvent.IO_ERROR, this.onError);
-            this._module.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, this.onError);
-            this._module.dispose();
-        }
-        if (this._loader2) {
-            this._loader2.contentLoaderInfo.removeEventListener(Event.COMPLETE, this.onLoadComplete);
-        }
-        this._urlLoader = null;
-        this._loader = null;
-        this._sound = null;
-        this._module = null;
-        this._loader2 = null;
     }
 
-    public function get info():QueueInfo {
-        return this._info;
+    private function childContext():LoaderContext {
+        return new LoaderContext(false, new ApplicationDomain(ApplicationDomain.currentDomain));
     }
 
-    public function load(param1:QueueInfo):void {
-        this._info = param1;
-        switch (this._info.type) {
-            case LoadType.BINARY:
+    private function listen(source:IEventDispatcher):void {
+        _source = source;
+        source.addEventListener(Event.OPEN, onOpen);
+        source.addEventListener(HTTPStatusEvent.HTTP_STATUS, onStatus);
+        source.addEventListener(ProgressEvent.PROGRESS, onProgress);
+        source.addEventListener(AirLoader.DECODE, onDecode);
+        source.addEventListener(Event.COMPLETE, onComplete);
+        source.addEventListener(IOErrorEvent.IO_ERROR, onError);
+        source.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onError);
+    }
+
+    private function detach():void {
+        if (!_source) return;
+        _source.removeEventListener(Event.OPEN, onOpen);
+        _source.removeEventListener(HTTPStatusEvent.HTTP_STATUS, onStatus);
+        _source.removeEventListener(ProgressEvent.PROGRESS, onProgress);
+        _source.removeEventListener(AirLoader.DECODE, onDecode);
+        _source.removeEventListener(Event.COMPLETE, onComplete);
+        _source.removeEventListener(IOErrorEvent.IO_ERROR, onError);
+        _source.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, onError);
+        _source = null;
+    }
+
+    private function watch(phase:String, ms:int):void {
+        _phase = phase;
+        clearTimeout(_timer);
+        _timer = setTimeout(onTimeout, ms);
+    }
+
+    private function onOpen(event:Event):void {
+        if (_phase != "first byte") watch("download", IDLE_MS);
+    }
+
+    private function onDecode(event:Event):void {
+        watch("decode", DECODE_MS);
+    }
+
+    private function onStatus(event:HTTPStatusEvent):void {
+        _status = event.status;
+    }
+
+    private function onProgress(event:ProgressEvent):void {
+        if (event.bytesLoaded > _received) {
+            _received = event.bytesLoaded;
+            watch("download", IDLE_MS);
+        }
+        dispatchEvent(event);
+    }
+
+    private function onTimeout():void {
+        retryable = _phase == "connect" || _phase == "download";
+        dispatchEvent(new ErrorEvent(ErrorEvent.ERROR, false, false, _phase + " timeout"));
+    }
+
+    private function onError(event:ErrorEvent):void {
+        fail(event.text, _status >= 500 && _phase != "decode" && event is IOErrorEvent);
+    }
+
+    private function fail(message:String, retry:Boolean):void {
+        retryable = retry;
+        var reason:String = _phase + " " + _status + " " + message;
+        _phase = null;
+        dispatchEvent(new ErrorEvent(ErrorEvent.ERROR, false, false, reason));
+    }
+
+    private function onComplete(event:Event):void {
+        if (_status >= 400) {
+            fail("HTTP " + _status, _status >= 500);
+            return;
+        }
+        var content:*;
+        var domain:ApplicationDomain;
+        switch (task.type) {
             case LoadType.TEXT:
-                this.getURLLoader().dataFormat = this._info.type;
-                this.getURLLoader().load(new URLRequest(this._info.url));
+            case LoadType.BINARY:
+                content = _url.data;
                 break;
-            case LoadType.DLL:
-                this.getLoader().load(new URLRequest(this._info.url), new LoaderContext(false, ApplicationDomain.currentDomain));
-                break;
-            case LoadType.SWF:
-            case LoadType.DOMAIN:
             case LoadType.IMAGE:
-                this.getLoader().load(new URLRequest(this._info.url));
+                if (!(_display.content is Bitmap)) {
+                    fail("Expected bitmap", false);
+                    return;
+                }
+                content = Bitmap(_display.content).bitmapData;
+                domain = _display.contentLoaderInfo.applicationDomain;
                 break;
             case LoadType.SOUND:
-                this.getSound().load(new URLRequest(this._info.url));
+                content = _sound;
                 break;
             case LoadType.MODULE:
-                this.getModule().load(new URLRequest(this._info.url));
+                content = _swf.content;
+                _swf.unload();
                 break;
-            default:
-                return;
+            case LoadType.DLL:
+                // DLL 先注册到当前域，再返回原接口要求的子域。
+                if (!_swf) {
+                    var bytes:ByteArray = _display.contentLoaderInfo.bytes;
+                    detach();
+                    _display.unload();
+                    _display = null;
+                    _swf = new AirLoader();
+                    listen(_swf);
+                    _swf.decode(bytes, childContext());
+                    return;
+                }
+                content = null;
+                domain = _swf.domain;
+                break;
+            case LoadType.SWF:
+                content = _swf.content;
+                domain = _swf.domain;
+                break;
+            case LoadType.DOMAIN:
+                domain = _swf.domain;
+                content = domain;
+                break;
         }
+        results.push(new ContentInfo(task.url, task.type, content, domain));
+        // 共享原始字节，但每个面板必须独占一个根显示对象。
+        if ((task.type == LoadType.SWF || task.type == LoadType.MODULE) &&
+            results.length < task.requests.length) {
+            _swf.nextInstance(task.type == LoadType.MODULE ? null : childContext());
+            return;
+        }
+        _phase = null;
+        dispatchEvent(new Event(Event.COMPLETE));
     }
 
     public function close():void {
-        if (this._info) {
-            switch (this._info.type) {
-                case LoadType.BINARY:
-                case LoadType.TEXT:
-                    this.closeURLLoader();
-                    break;
-                case LoadType.DLL:
-                case LoadType.SWF:
-                case LoadType.DOMAIN:
-                case LoadType.IMAGE:
-                    this.closeLoader();
-                    break;
-                case LoadType.SOUND:
-                    this.closeSound();
-                    break;
-                case LoadType.MODULE:
-                    this.closeModule();
-            }
+        clearTimeout(_timer);
+        detach();
+        if (_swf) _swf.dispose();
+        if (_phase != null) {
+            if (_url) _url.close();
+            if (_sound) _sound.close();
+            if (_display) _display.unloadAndStop(false);
         }
-        this._info = null;
-    }
-
-    private function getURLLoader():URLLoader {
-        if (this._urlLoader == null) {
-            this._urlLoader = new URLLoader();
-            this._urlLoader.addEventListener(Event.OPEN, this.onOpen);
-            this._urlLoader.addEventListener(Event.COMPLETE, this.onComplete);
-            this._urlLoader.addEventListener(ProgressEvent.PROGRESS, this.onProgress);
-            this._urlLoader.addEventListener(IOErrorEvent.IO_ERROR, this.onError);
-            this._urlLoader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, this.onError);
-        }
-        return this._urlLoader;
-    }
-
-    private function getLoader():Loader {
-        if (this._loader == null) {
-            this._loader = new Loader();
-            this._loader.contentLoaderInfo.addEventListener(Event.OPEN, this.onOpen);
-            this._loader.contentLoaderInfo.addEventListener(Event.COMPLETE, this.onComplete);
-            this._loader.contentLoaderInfo.addEventListener(ProgressEvent.PROGRESS, this.onProgress);
-            this._loader.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, this.onError);
-        }
-        return this._loader;
-    }
-
-    private function getSound():Sound {
-        this.closeSound();
-        this._sound = new Sound();
-        this._sound.addEventListener(Event.OPEN, this.onOpen);
-        this._sound.addEventListener(Event.COMPLETE, this.onComplete);
-        this._sound.addEventListener(ProgressEvent.PROGRESS, this.onProgress);
-        this._sound.addEventListener(IOErrorEvent.IO_ERROR, this.onError);
-        return this._sound;
-    }
-
-    private function getModule():AirLoader {
-        if (this._module == null) {
-            this._module = new AirLoader();
-            this._module.addEventListener(Event.OPEN, this.onOpen);
-            this._module.addEventListener(Event.COMPLETE, this.onComplete);
-            this._module.addEventListener(ProgressEvent.PROGRESS, this.onProgress);
-            this._module.addEventListener(IOErrorEvent.IO_ERROR, this.onError);
-            this._module.addEventListener(SecurityErrorEvent.SECURITY_ERROR, this.onError);
-        }
-        return this._module;
-    }
-
-    private function closeURLLoader():void {
-        if (this._urlLoader) {
-            try {
-                this._urlLoader.close();
-            } catch (e:Error) {
-            }
-        }
-    }
-
-    private function closeLoader():void {
-        if (this._loader) {
-            this._loader.unload();
-            try {
-                this._loader.close();
-            } catch (e:Error) {
-            }
-        }
-        if (this._loader2) {
-            this._loader2.unload();
-            try {
-                this._loader2.close();
-            } catch (e:Error) {
-            }
-        }
-    }
-
-    private function closeSound():void {
-        if (this._sound) {
-            this._sound.removeEventListener(Event.OPEN, this.onOpen);
-            this._sound.removeEventListener(Event.COMPLETE, this.onComplete);
-            this._sound.removeEventListener(ProgressEvent.PROGRESS, this.onProgress);
-            this._sound.removeEventListener(IOErrorEvent.IO_ERROR, this.onError);
-            try {
-                this._sound.close();
-            } catch (e:Error) {
-            }
-            this._sound = null;
-        }
-    }
-
-    private function closeModule():void {
-        if (this._module) {
-            this._module.unload();
-            try {
-                this._module.close();
-            } catch (e:Error) {
-            }
-        }
-    }
-
-    private function onOpen(param1:Event):void {
-        dispatchEvent(param1);
-    }
-
-    private function onComplete(param1:Event):void {
-        var _loc2_:LoaderInfo = null;
-        switch (this._info.type) {
-            case LoadType.BINARY:
-            case LoadType.TEXT:
-                dispatchEvent(new IntegrateLoaderEvent(IntegrateLoaderEvent.COMPLETE, this._urlLoader.data));
-                break;
-            case LoadType.DLL:
-            case LoadType.SWF:
-            case LoadType.DOMAIN:
-                _loc2_ = param1.target as LoaderInfo;
-                this._loader2 = new Loader();
-                this._loader2.contentLoaderInfo.addEventListener(Event.COMPLETE, this.onLoadComplete);
-                var _loc3_:LoaderContext = new LoaderContext(false, new ApplicationDomain(ApplicationDomain.currentDomain));
-                _loc3_.allowCodeImport = true;
-                this._loader2.loadBytes(_loc2_.bytes, _loc3_);
-                break;
-            case LoadType.IMAGE:
-                dispatchEvent(new IntegrateLoaderEvent(IntegrateLoaderEvent.COMPLETE, Bitmap(this._loader.content).bitmapData, this._loader.contentLoaderInfo.applicationDomain));
-                break;
-            case LoadType.SOUND:
-                dispatchEvent(new IntegrateLoaderEvent(IntegrateLoaderEvent.COMPLETE, this._sound));
-                break;
-            case LoadType.MODULE:
-                dispatchEvent(new IntegrateLoaderEvent(IntegrateLoaderEvent.COMPLETE, this._module.content));
-        }
-    }
-
-    private function onLoadComplete(param1:Event):void {
-        switch (this._info.type) {
-            case LoadType.DLL:
-                dispatchEvent(new IntegrateLoaderEvent(IntegrateLoaderEvent.COMPLETE, null, this._loader2.contentLoaderInfo.applicationDomain));
-                break;
-            case LoadType.SWF:
-                dispatchEvent(new IntegrateLoaderEvent(IntegrateLoaderEvent.COMPLETE, this._loader2.content, this._loader2.contentLoaderInfo.applicationDomain));
-                break;
-            case LoadType.DOMAIN:
-                dispatchEvent(new IntegrateLoaderEvent(IntegrateLoaderEvent.COMPLETE, this._loader2.contentLoaderInfo.applicationDomain, this._loader2.contentLoaderInfo.applicationDomain));
-                break;
-        }
-    }
-
-    private function onProgress(param1:ProgressEvent):void {
-        dispatchEvent(param1);
-    }
-
-    private function onError(param1:ErrorEvent):void {
-        dispatchEvent(new ErrorEvent(ErrorEvent.ERROR));
+        _phase = null;
+        task = null;
     }
 }
 }

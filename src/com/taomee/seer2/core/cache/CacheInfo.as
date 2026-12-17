@@ -1,22 +1,13 @@
 package com.taomee.seer2.core.cache {
-import flash.system.ApplicationDomain;
+import com.taomee.seer2.core.loader.ContentInfo;
 
-internal class CacheInfo {
+internal final class CacheInfo {
+    public var value:ContentInfo;
+    public var lastAccess:Number;
 
-
-    public var url:String;
-
-    public var content:*;
-
-    public var domain:ApplicationDomain;
-
-    public function CacheInfo() {
-        super();
-    }
-
-    public function dispose():void {
-        this.content = null;
-        this.domain = null;
+    public function CacheInfo(value:ContentInfo, access:Number) {
+        this.value = value;
+        this.lastAccess = access;
     }
 }
 }

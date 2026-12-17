@@ -57,6 +57,7 @@ import com.taomee.seer2.core.utils.DisplayObjectUtil;
 import com.taomee.seer2.core.utils.URLUtil;
 
 import flash.display.Sprite;
+import flash.events.ErrorEvent;
 import flash.utils.IDataInput;
 
 import seer2.next.entry.DynSwitch;
@@ -134,13 +135,6 @@ public class FightUI extends Sprite {
         frame.start.urls = petResUrlVec;
         frame.logs = new Vector.<String>();
         frame.logs.push("<font color=\'#ffffff\'>index:[" + fightIndex + "] side:[" + _rawArenaData.leftTeam.teamInfo.serverSide + "]</font>");
-        pushNextFrame(frame);
-        pushNextFunc(function ():void {
-            Connection.send(CommandSet.FIGHT_RES_READY_1501, fightIndex);
-            _player.playFightWaiting();
-            addChild(new FightUIExt());
-        });
-
         //收到cmd-2，开始倒计时
         pushProcessor(CommandSet.FIGHT_TURN_START_2, processor2FirstRoundStart);
         pushProcessor(CommandSet.FIGHT_HURT_NOTIFY_3, processor3AttackMove);
@@ -170,6 +164,14 @@ public class FightUI extends Sprite {
         Connection.addErrorHandler(CommandSet.FIGHT_ESCAPE_1509, processorCmdError);
         _player.addEventListener(OperateEvent.OPERATE_END, onOperate);
         _player.addEventListener("sundries", onSundries);
+        _player.addEventListener(ErrorEvent.ERROR, onResourceError);
+        pushNextFrame(frame);
+        if (!parent) return;
+        pushNextFunc(function ():void {
+            Connection.send(CommandSet.FIGHT_RES_READY_1501, fightIndex);
+            _player.playFightWaiting();
+            addChild(new FightUIExt());
+        });
     }
 
     private function onFightEnd():void {
@@ -178,6 +180,18 @@ public class FightUI extends Sprite {
             FightManager.currentFightRecord.fightResult = _fightResult.showWinnerSider;
         }
 
+        releasePlayer();
+        FightController.exitFight0(_fightResult, _arenaScene);
+    }
+
+    private function onResourceError(event:ErrorEvent):void {
+        releasePlayer();
+        AlertManager.showAutoCloseAlert("战斗精灵加载失败：" + event.text, 5, _arenaScene.exitFight);
+    }
+
+    private function releasePlayer():void {
+        _next.length = 0;
+        _player.removeEventListener(ErrorEvent.ERROR, onResourceError);
         _player.removeEventListener(OperateEvent.OPERATE_END, onOperate);
         _player.removeEventListener("sundries", onSundries);
         while (_processors.length) {
@@ -190,7 +204,6 @@ public class FightUI extends Sprite {
         Connection.removeErrorHandler(CommandSet.FIGHT_USE_SKILL_1502, processorCmdError);
         Connection.removeErrorHandler(CommandSet.FIGHT_ESCAPE_1509, processorCmdError);
         DisplayObjectUtil.removeFromParent(this);
-        FightController.exitFight0(_fightResult, _arenaScene);
     }
 
     internal function onSundries(event:Object):void {
