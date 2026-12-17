@@ -23,7 +23,8 @@ import org.taomee.utils.Tick;
 public class ArenaLoadingBar extends Sprite {
 
 
-    private var _isLoaded:Boolean;
+    private static const INTRO_END:int = 40;
+    private var _resourcesReady:Boolean;
 
     private var _loadingBar:MovieClip;
 
@@ -82,7 +83,6 @@ public class ArenaLoadingBar extends Sprite {
 
     private function initialize():void {
         DisplayObjectUtil.disableSprite(this);
-        this._isLoaded = false;
         this.createChildren();
         this.addAnimationEventListener();
     }
@@ -257,12 +257,28 @@ public class ArenaLoadingBar extends Sprite {
         this._animation.addEventListener(Event.ENTER_FRAME, this.onEnterFrame);
     }
 
-    private function onEnterFrame(param1:Event):void {
-        if (this._animation.currentFrame == this._animation.totalFrames) {
-            this._animation.removeEventListener(Event.ENTER_FRAME, this.onEnterFrame);
+    private function onEnterFrame(event:Event):void {
+        if (_animation.currentFrame < INTRO_END) return;
+        _animation.removeEventListener(Event.ENTER_FRAME, onEnterFrame);
+        _infoHolder.visible = true;
+        if (_resourcesReady) vanish();
+    }
+
+    internal function finish():void {
+        _resourcesReady = true;
+        if (_infoHolder.visible) vanish();
+    }
+
+    private function vanish():void {
+        _infoHolder.visible = false;
+        _animation.addEventListener(Event.ENTER_FRAME, onVanish);
+        _animation.gotoAndPlay("vanish");
+    }
+
+    private function onVanish(event:Event):void {
+        if (_animation.currentFrame == _animation.totalFrames) {
+            _animation.removeEventListener(Event.ENTER_FRAME, onVanish);
             dispatchEvent(new Event(Event.CLOSE));
-        } else if (this._animation.currentFrame == 40) {
-            this._infoHolder.visible = true;
         }
     }
 
@@ -284,13 +300,8 @@ public class ArenaLoadingBar extends Sprite {
         }
     }
 
-    public function updateProgress(param1:int):void {
-        this.updateDigitalVec(this._digitalVec, param1);
-        if (param1 == 100 && this._isLoaded == false) {
-            this._isLoaded = true;
-            this._animation.gotoAndPlay("vanish");
-            this._infoHolder.visible = false;
-        }
+    public function updateProgress(percent:int):void {
+        updateDigitalVec(_digitalVec, percent);
     }
 
     public function addFightInfoRelation(param1:int):void {
@@ -304,6 +315,8 @@ public class ArenaLoadingBar extends Sprite {
     }
 
     public function dispose():void {
+        _animation.removeEventListener(Event.ENTER_FRAME, onEnterFrame);
+        _animation.removeEventListener(Event.ENTER_FRAME, onVanish);
         this._animation.gotoAndStop(this._animation.totalFrames);
         this._animation = null;
         if (this._leftIconDisplayer != null) {

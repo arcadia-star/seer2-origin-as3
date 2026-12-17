@@ -10,6 +10,8 @@ public class ContentInfo {
 
     public var data:*;
 
+    resource_internal var failureReason:String;
+
     private var _url:String;
 
     private var _type:String;
@@ -27,6 +29,7 @@ public class ContentInfo {
         this.content = null;
         this.domain = null;
         this.data = null;
+        this.resource_internal::failureReason = null;
     }
 
     public function get url():String {

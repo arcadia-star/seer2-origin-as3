@@ -3,7 +3,7 @@ import com.taomee.seer2.app.arena.Fighter;
 import com.taomee.seer2.app.arena.resource.ResourceQueue;
 import com.taomee.seer2.app.arena.util.FightPostion;
 import com.taomee.seer2.app.config.FitConfig;
-import com.taomee.seer2.core.cache.CacheType;
+import com.taomee.seer2.core.loader.resource_internal;
 
 public class FighterTeam {
 
@@ -108,13 +108,14 @@ public class FighterTeam {
         var _loc5_:FighterInfo = null;
         for each(_loc4_ in this._fighterInfoVec) {
             _loc3_ = new Fighter(_loc4_, this._teamInfo.clientSide, param2, this.isFitInfo(_loc4_));
-            param1.addCache(CacheType.PET, _loc3_.resourceUrl, _loc3_.onResoureceLoaded);
+            param1.resource_internal::addFighter(_loc3_.resourceUrl, _loc3_.onResoureceLoaded,
+                    _loc4_.position == FightPostion.MAIN || _loc4_.position == FightPostion.SUB);
             this._fighterVec.push(_loc3_);
             this._initFighterVec.push(_loc3_);
         }
         for each(_loc5_ in this._changeFighterInfoVec) {
             _loc3_ = new Fighter(_loc5_, this._teamInfo.clientSide, param2, this.isFitInfo(_loc5_));
-            param1.addCache(CacheType.PET, _loc3_.resourceUrl, _loc3_.onResoureceLoaded);
+            param1.resource_internal::addFighter(_loc3_.resourceUrl, _loc3_.onResoureceLoaded, false);
             this._changeFighterVec.push(_loc3_);
             this._initFighterVec.push(_loc3_);
         }

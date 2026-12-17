@@ -7,10 +7,7 @@ import com.taomee.seer2.core.utils.LifecycleType;
 import com.taomee.seer2.core.utils.URLUtil;
 
 import flash.events.EventDispatcher;
-import flash.events.ProgressEvent;
 import flash.utils.getDefinitionByName;
-
-import org.taomee.utils.Tick;
 
 public class ModuleProxy extends EventDispatcher {
 
@@ -36,14 +33,6 @@ public class ModuleProxy extends EventDispatcher {
     private var _name:String;
 
     private var _subName:String;
-
-    private var _curtBytes:Number;
-
-    private var _totalBytes:Number;
-
-    private var _lastBytes:Number;
-
-    private var _repeatTimes:uint = 0;
 
     private const gamePanelList:Vector.<String> = Vector.<String>(["MazeGamePanel"]);
 
@@ -135,9 +124,6 @@ public class ModuleProxy extends EventDispatcher {
         }
         this._data = null;
         ModuleManager.dispatchEvent(this._name + this._subName, ModuleEvent.DISPOSE);
-        if (Tick.instance.hasRender(this.checkBytes)) {
-            Tick.instance.removeRender(this.checkBytes);
-        }
         this.gamePanel(2);
     }
 
@@ -161,34 +147,7 @@ public class ModuleProxy extends EventDispatcher {
             return;
         }
         this._isLoading = true;
-        Tick.instance.addRender(this.checkBytes, 1000);
-        this.resetBytes();
-        UILoader.load(this._url, LoadType.MODULE, this.onLoadComplete, this.onLoadError, "", null, this.onLoadOpen, this.onProgress);
-    }
-
-    private function resetBytes():void {
-        this._curtBytes = 0;
-        this._totalBytes = 0;
-        this._lastBytes = 0;
-        this._repeatTimes = 0;
-    }
-
-    private function checkBytes(param1:int):void {
-        if (this._curtBytes != 0 && this._curtBytes == this._totalBytes) {
-            return;
-        }
-        if (this._curtBytes == this._lastBytes) {
-            ++this._repeatTimes;
-        } else {
-            this._lastBytes = this._curtBytes;
-            this._repeatTimes = 0;
-        }
-        if (this._repeatTimes >= 10) {
-            UILoader.cancel(this._url, this.onLoadComplete);
-            this.resetBytes();
-            this._isLoading = true;
-            UILoader.load(this._url, LoadType.MODULE, this.onLoadComplete, this.onLoadError, "", null, this.onLoadOpen, this.onProgress);
-        }
+        UILoader.load(this._url, LoadType.MODULE, this.onLoadComplete, this.onLoadError, "", null, this.onLoadOpen);
     }
 
     private function onLoadError(param1:ContentInfo):void {
@@ -206,11 +165,6 @@ public class ModuleProxy extends EventDispatcher {
         _loc1_.dispatchEvent(new _loc2_(_loc2_.TOOLBAR_HIDE));
     }
 
-    private function onProgress(param1:ProgressEvent):void {
-        this._curtBytes = param1.bytesLoaded;
-        this._totalBytes = param1.bytesTotal;
-    }
-
     private function onLoadComplete(param1:ContentInfo):void {
         this._isLoading = false;
         this._module = param1.content as Module;
@@ -222,9 +176,6 @@ public class ModuleProxy extends EventDispatcher {
             this.disToolbar();
         }
         ModuleManager.dispatchEvent(this._name + this._subName, ModuleEvent.SET_UP);
-        if (Tick.instance.hasRender(this.checkBytes)) {
-            Tick.instance.removeRender(this.checkBytes);
-        }
     }
 }
 }

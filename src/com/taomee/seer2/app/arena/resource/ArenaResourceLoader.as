@@ -11,15 +11,14 @@ import com.taomee.seer2.app.arena.resource.events.ResourceQueueEvent;
 import com.taomee.seer2.app.arena.util.FightMode;
 import com.taomee.seer2.app.pet.data.SkillInfo;
 import com.taomee.seer2.core.cache.CacheType;
-import com.taomee.seer2.core.loader.LoadType;
+import com.taomee.seer2.core.loader.ContentInfo;
+import com.taomee.seer2.core.loader.resource_internal;
 import com.taomee.seer2.core.scene.LayerManager;
 import com.taomee.seer2.core.sound.SoundManager;
 import com.taomee.seer2.core.utils.DisplayObjectUtil;
 
 import flash.events.Event;
 import flash.events.ProgressEvent;
-
-import org.taomee.utils.DisplayUtil;
 
 public class ArenaResourceLoader {
 
@@ -28,7 +27,9 @@ public class ArenaResourceLoader {
 
     private var _onComplete:Function;
 
-    private var _resourceQueue:ResourceQueue;
+    private var _fighters:ResourceQueue;
+    private var _background:ResourceQueue;
+    resource_internal var onFailure:Function;
 
     private var _arenaLoadingBar:ArenaLoadingBar;
 
@@ -65,17 +66,25 @@ public class ArenaResourceLoader {
     }
 
     private function removeLoadingBar():void {
-        DisplayUtil.removeForParent(this._arenaLoadingBar);
+        // 自定义对战界面会隐藏默认加载条，时间轴仍负责入场结束通知。
+        _arenaLoadingBar.visible = false;
     }
 
-    private function onArenaLoadingBarClose(param1:Event):void {
-        LayerManager.stage.removeEventListener(Event.RESIZE, this.onResize);
-        this._arenaLoadingBar.removeEventListener(Event.CLOSE, this.onArenaLoadingBarClose);
-        this._arenaLoadingBar.dispose();
-        DisplayObjectUtil.removeFromParent(this._arenaLoadingBar);
+    private function closeBar():void {
+        LayerManager.stage.removeEventListener(Event.RESIZE, onResize);
+        _arenaLoadingBar.removeEventListener(Event.CLOSE, onArenaLoadingBarClose);
+        _arenaLoadingBar.dispose();
+        DisplayObjectUtil.removeFromParent(_arenaLoadingBar);
+        _arenaLoadingBar = null;
+        _onComplete = null;
+        this.resource_internal::onFailure = null;
         SoundManager.backgroundSoundEnabled = true;
-        this._onComplete();
-        this.clear();
+    }
+
+    private function onArenaLoadingBarClose(event:Event):void {
+        var ready:Function = _onComplete;
+        closeBar();
+        ready();
     }
 
     public function updateLoadingBarShowData(param1:Function, param2:FighterInfo, param3:FighterInfo, param4:FighterInfo, param5:FighterInfo, param6:ArenaDataInfo = null):void {
@@ -92,94 +101,107 @@ public class ArenaResourceLoader {
         }
     }
 
-    public function loadFightResource(param1:FighterTeam, param2:FighterTeam, param3:ArenaDataInfo):void {
-        this._resourceQueue = new ResourceQueue();
-        param1.createFighter(this._resourceQueue, param3);
-        param2.createFighter(this._resourceQueue, param3);
-        if (DecorationControl._isShowDecoration) {
-            DecorationControl.startLoad(this._resourceQueue);
+    public function loadFightResource(left:FighterTeam, right:FighterTeam, data:ArenaDataInfo):void {
+        _fighters = new ResourceQueue();
+        left.createFighter(_fighters, data);
+        right.createFighter(_fighters, data);
+        _fighters.addEventListener(ProgressEvent.PROGRESS, onQueueProgress);
+        _fighters.addEventListener(ResourceQueueEvent.QUEUE_ERROR, onQueueError);
+        _fighters.addEventListener(ResourceQueueEvent.QUEUE_COMPLETE, onQueueLoaded);
+
+        // 两批请求共用 QueueLoader 的并发额度，只有精灵动画阻塞开战。
+        _background = new ResourceQueue();
+        _fighters.startLoad();
+        if (!_background) return; // 缓存命中也可能同步报告素材错误。
+        if (DecorationControl._isShowDecoration) DecorationControl.startLoad(_background);
+        addSkillEffects(left);
+        addSkillEffects(right);
+        if (SoundManager.isAvailable) {
+            addSkillSounds(left);
+            addSkillSounds(right);
+            for each (var fighter:Fighter in left.fighterVec) {
+                var voice:FighterSound = new FighterSound(fighter.fighterInfo.resourceId);
+                fighter.setFighterSound(voice);
+                _background.addCache(CacheType.SOUND, voice.getSoundUrl(), voice.onSoundLoaded);
+            }
         }
-        this.addSkillEffectToQueue(param1);
-        this.addSkillEffectToQueue(param2);
-        this.addSkillSoundToQueue(param1);
-        this.addSkillSoundToQueue(param2);
-        this.addFighterSoundToQueue(param1);
-        this._resourceQueue.addEventListener(ProgressEvent.PROGRESS, this.onQueueProgress);
-        this._resourceQueue.addEventListener(ResourceQueueEvent.QUEUE_COMPLETE, this.onQueueLoaded);
-        this._resourceQueue.startLoad();
+        _background.addEventListener(ResourceQueueEvent.QUEUE_COMPLETE, onBackgroundLoaded);
+        _background.startLoad();
     }
 
-    private function onQueueLoaded(param1:ResourceQueueEvent):void {
-        this._resourceQueue.removeEventListener(ProgressEvent.PROGRESS, this.onQueueProgress);
-        this._resourceQueue.removeEventListener(ResourceQueueEvent.QUEUE_COMPLETE, this.onQueueLoaded);
-        this.updateArenaLoadingBar(100);
+    private function onQueueProgress(event:ProgressEvent):void {
+        _arenaLoadingBar.updateProgress(_fighters.getLoadedPercent());
     }
 
-    private function addSkillEffectToQueue(param1:FighterTeam):void {
-        var _loc2_:Fighter = null;
-        var _loc3_:SkillInfo = null;
-        var _loc4_:SkillEffect = null;
-        for each(_loc2_ in param1.fighterVec) {
-            for each(_loc3_ in _loc2_.fighterInfo.skillInfoVec) {
-                _loc4_ = new SkillEffect(_loc2_.fighterInfo.bunchId, _loc3_);
-                _loc2_.addSkillEffect(_loc4_);
-                this._resourceQueue.addCache(CacheType.EFFECT, _loc4_.getResourceUrl(), _loc4_.onResourceLoaded);
+    private function releaseFighters():void {
+        _fighters.removeEventListener(ProgressEvent.PROGRESS, onQueueProgress);
+        _fighters.removeEventListener(ResourceQueueEvent.QUEUE_ERROR, onQueueError);
+        _fighters.removeEventListener(ResourceQueueEvent.QUEUE_COMPLETE, onQueueLoaded);
+        _fighters = null;
+    }
+
+    private function onQueueLoaded(event:ResourceQueueEvent):void {
+        releaseFighters();
+        _arenaLoadingBar.finish();
+    }
+
+    private function onBackgroundLoaded(event:ResourceQueueEvent):void {
+        _background.removeEventListener(ResourceQueueEvent.QUEUE_COMPLETE, onBackgroundLoaded);
+        _background = null;
+    }
+
+    private function onQueueError(event:ResourceQueueEvent):void {
+        var message:String = _fighters.failure;
+        var failed:Function = this.resource_internal::onFailure;
+        releaseFighters();
+        this.resource_internal::cancel();
+        failed(message);
+    }
+
+    resource_internal function cancel():void {
+        if (_fighters) {
+            _fighters.cancelAll();
+            releaseFighters();
+        }
+        if (_background) {
+            _background.removeEventListener(ResourceQueueEvent.QUEUE_COMPLETE, onBackgroundLoaded);
+            _background.cancelAll();
+            _background = null;
+        }
+        if (_arenaLoadingBar) closeBar();
+    }
+
+    private function addSkillEffects(team:FighterTeam):void {
+        for each (var fighter:Fighter in team.fighterVec) {
+            for each (var skill:SkillInfo in fighter.fighterInfo.skillInfoVec) {
+                if (skill.id == 0) continue;
+                addEffect(fighter, new SkillEffect(fighter.fighterInfo.bunchId, skill));
             }
         }
     }
 
-    private function addSkillSoundToQueue(param1:FighterTeam):void {
-        var _loc2_:Fighter = null;
-        var _loc3_:Fighter = null;
-        var _loc4_:SkillInfo = null;
-        var _loc5_:SkillSound = null;
-        var _loc6_:SkillInfo = null;
-        var _loc7_:SkillSound = null;
-        if (SoundManager.isAvailable == false) {
-            return;
-        }
-        for each(_loc2_ in param1.fighterVec) {
-            for each(_loc4_ in _loc2_.fighterInfo.skillInfoVec) {
-                _loc5_ = new SkillSound(_loc2_.fighterInfo.bunchId, _loc4_);
-                _loc2_.addSkillSound(_loc5_);
-                this._resourceQueue.addItem(LoadType.SOUND, _loc5_.getSoundUrl(), _loc5_.onSoundLoaded);
-            }
-        }
-        for each(_loc3_ in param1.changeFighterVec) {
-            for each(_loc6_ in _loc3_.fighterInfo.skillInfoVec) {
-                if (_loc6_.id != 0) {
-                    _loc7_ = new SkillSound(_loc3_.fighterInfo.bunchId, _loc6_);
-                    _loc3_.addSkillSound(_loc7_);
-                    this._resourceQueue.addItem(LoadType.SOUND, _loc7_.getSoundUrl(), _loc7_.onSoundLoaded);
-                }
-            }
-        }
+    private function addEffect(fighter:Fighter, effect:SkillEffect):void {
+        // 特效到达后才交给精灵；已经播过的动作不补播。
+        _background.addCache(CacheType.EFFECT, effect.getResourceUrl(), function(info:ContentInfo):void {
+            effect.onResourceLoaded(info);
+            fighter.addSkillEffect(effect);
+        });
     }
 
-    private function addFighterSoundToQueue(param1:FighterTeam):void {
-        var _loc2_:Fighter = null;
-        var _loc3_:FighterSound = null;
-        if (SoundManager.isAvailable == false) {
-            return;
+    private function addSkillSounds(team:FighterTeam):void {
+        for each (var fighter:Fighter in team.fighterVec) addSounds(fighter);
+        for each (var substitute:Fighter in team.changeFighterVec) addSounds(substitute);
+    }
+
+    private function addSounds(fighter:Fighter):void {
+        for each (var skill:SkillInfo in fighter.fighterInfo.skillInfoVec) {
+            if (skill.id == 0) continue;
+            var sound:SkillSound = new SkillSound(fighter.fighterInfo.bunchId, skill);
+            var url:String = sound.getSoundUrl();
+            if (!skill.soundId) continue;
+            fighter.addSkillSound(sound);
+            _background.addCache(CacheType.SOUND, url, sound.onSoundLoaded);
         }
-        for each(_loc2_ in param1.fighterVec) {
-            _loc3_ = new FighterSound(_loc2_.fighterInfo.resourceId);
-            _loc2_.setFighterSound(_loc3_);
-            this._resourceQueue.addItem(LoadType.SOUND, _loc3_.getSoundUrl(), _loc3_.onSoundLoaded);
-        }
-    }
-
-    private function onQueueProgress(param1:ProgressEvent):void {
-        this.updateArenaLoadingBar(this._resourceQueue.getLoadedPercent());
-    }
-
-    private function updateArenaLoadingBar(param1:int):void {
-        this._arenaLoadingBar.updateProgress(param1);
-    }
-
-    private function clear():void {
-        this._resourceQueue = null;
-        this._arenaLoadingBar = null;
     }
 }
 }

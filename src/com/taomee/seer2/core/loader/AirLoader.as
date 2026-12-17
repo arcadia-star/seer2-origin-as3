@@ -3,106 +3,123 @@ import flash.display.DisplayObject;
 import flash.display.Loader;
 import flash.events.Event;
 import flash.events.EventDispatcher;
+import flash.events.HTTPStatusEvent;
 import flash.events.IOErrorEvent;
 import flash.events.ProgressEvent;
 import flash.events.SecurityErrorEvent;
 import flash.net.URLLoader;
 import flash.net.URLLoaderDataFormat;
 import flash.net.URLRequest;
+import flash.system.ApplicationDomain;
 import flash.system.LoaderContext;
 import flash.utils.ByteArray;
 
+// 模块和普通 SWF 共用一次二进制下载和一次解析。
 public class AirLoader extends EventDispatcher {
-
+    internal static const DECODE:String = "decode";
 
     private var _context:LoaderContext;
-
-    private var _byteLoader:URLLoader;
-
+    private var _bytes:URLLoader = new URLLoader();
     private var _loader:Loader;
+    private var _phase:String;
 
     public function AirLoader() {
-        super();
-        this._byteLoader = new URLLoader();
-        this._byteLoader.dataFormat = URLLoaderDataFormat.BINARY;
-        this._byteLoader.addEventListener(Event.OPEN, this.onOpen);
-        this._byteLoader.addEventListener(Event.COMPLETE, this.onURLComplete);
-        this._byteLoader.addEventListener(IOErrorEvent.IO_ERROR, this.onIOError);
-        this._byteLoader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, this.onSecurityError);
-        this._byteLoader.addEventListener(ProgressEvent.PROGRESS, this.onProgress);
-        this._loader = new Loader();
-        this._loader.contentLoaderInfo.addEventListener(Event.COMPLETE, this.onComplete);
-        this._loader.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, this.onIOError);
-        this._loader.contentLoaderInfo.addEventListener(SecurityErrorEvent.SECURITY_ERROR, this.onSecurityError);
-    }
-
-    public function dispose():void {
-        this._byteLoader.removeEventListener(Event.OPEN, this.onOpen);
-        this._byteLoader.removeEventListener(Event.COMPLETE, this.onURLComplete);
-        this._byteLoader.removeEventListener(IOErrorEvent.IO_ERROR, this.onIOError);
-        this._byteLoader.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, this.onSecurityError);
-        this._byteLoader.removeEventListener(ProgressEvent.PROGRESS, this.onProgress);
-        this._loader.contentLoaderInfo.removeEventListener(Event.COMPLETE, this.onComplete);
-        this._loader.contentLoaderInfo.removeEventListener(IOErrorEvent.IO_ERROR, this.onIOError);
-        this._loader.contentLoaderInfo.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, this.onSecurityError);
-        this._context = null;
-        this._byteLoader = null;
-        this._loader = null;
+        _bytes.dataFormat = URLLoaderDataFormat.BINARY;
+        _bytes.addEventListener(Event.OPEN, forward);
+        _bytes.addEventListener(HTTPStatusEvent.HTTP_STATUS, forward);
+        _bytes.addEventListener(ProgressEvent.PROGRESS, forward);
+        _bytes.addEventListener(Event.COMPLETE, onBytes);
+        _bytes.addEventListener(IOErrorEvent.IO_ERROR, onEnd);
+        _bytes.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onEnd);
     }
 
     public function get content():DisplayObject {
-        return this._loader.content;
+        return _loader ? _loader.content : null;
     }
 
-    public function load(param1:URLRequest, param2:LoaderContext = null):void {
-        this._context = param2;
-        this._byteLoader.load(param1);
+    internal function get domain():ApplicationDomain {
+        return _loader.contentLoaderInfo.applicationDomain;
+    }
+
+    public function load(request:URLRequest, context:LoaderContext = null):void {
+        _context = context;
+        _phase = Event.OPEN;
+        try {
+            _bytes.load(request);
+        } catch (error:Error) {
+            _phase = null;
+            throw error;
+        }
+    }
+
+    private function forward(event:Event):void {
+        dispatchEvent(event);
+    }
+
+    private function onBytes(event:Event):void {
+        decode(ByteArray(_bytes.data), _context);
+    }
+
+    internal function nextInstance(context:LoaderContext):void {
+        decode(ByteArray(_bytes.data), context);
+    }
+
+    internal function decode(bytes:ByteArray, context:LoaderContext):void {
+        _loader = new Loader();
+        _loader.contentLoaderInfo.addEventListener(Event.COMPLETE, onEnd);
+        _loader.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, onEnd);
+        _loader.contentLoaderInfo.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onEnd);
+        _phase = DECODE;
+        dispatchEvent(new Event(DECODE));
+        if (!context) context = new LoaderContext();
+        context.allowCodeImport = true;
+        try {
+            _loader.loadBytes(bytes, context);
+        } catch (e:Error) {
+            onEnd(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, e.toString()));
+        }
+    }
+
+    private function detachDecoder():void {
+        _loader.contentLoaderInfo.removeEventListener(Event.COMPLETE, onEnd);
+        _loader.contentLoaderInfo.removeEventListener(IOErrorEvent.IO_ERROR, onEnd);
+        _loader.contentLoaderInfo.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, onEnd);
+    }
+
+    private function onEnd(event:Event):void {
+        if (_phase == DECODE) detachDecoder();
+        _phase = null;
+        dispatchEvent(event);
     }
 
     public function close():void {
-        try {
-            this._byteLoader.close();
-            this._loader.close();
-        } catch (e:Error) {
+        if (_phase == Event.OPEN) _bytes.close();
+        else if (_phase == DECODE) {
+            detachDecoder();
+            _loader.unloadAndStop(false);
         }
+        _phase = null;
     }
 
     public function unload():void {
-        this._loader.unload();
+        if (_loader) _loader.unload();
     }
 
-    public function unloadAndStop(param1:Boolean = true):void {
-        this._loader.unloadAndStop(param1);
+    public function unloadAndStop(gc:Boolean = true):void {
+        if (_loader) _loader.unloadAndStop(gc);
     }
 
-    private function onURLComplete(param1:Event):void {
-        if (this._context == null) {
-            this._context = new LoaderContext();
-        }
-        if ("allowCodeImport" in this._context) {
-            this._context["allowCodeImport"] = true;
-        }
-        this._loader.loadBytes(ByteArray(this._byteLoader.data), this._context);
-    }
-
-    private function onComplete(param1:Event):void {
-        dispatchEvent(param1);
-    }
-
-    private function onIOError(param1:IOErrorEvent):void {
-        dispatchEvent(param1);
-    }
-
-    private function onOpen(param1:Event):void {
-        dispatchEvent(param1);
-    }
-
-    private function onProgress(param1:ProgressEvent):void {
-        dispatchEvent(param1);
-    }
-
-    private function onSecurityError(param1:SecurityErrorEvent):void {
-        dispatchEvent(param1);
+    public function dispose():void {
+        close();
+        _bytes.removeEventListener(Event.OPEN, forward);
+        _bytes.removeEventListener(HTTPStatusEvent.HTTP_STATUS, forward);
+        _bytes.removeEventListener(ProgressEvent.PROGRESS, forward);
+        _bytes.removeEventListener(Event.COMPLETE, onBytes);
+        _bytes.removeEventListener(IOErrorEvent.IO_ERROR, onEnd);
+        _bytes.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, onEnd);
+        _context = null;
+        _bytes = null;
+        _loader = null;
     }
 }
 }

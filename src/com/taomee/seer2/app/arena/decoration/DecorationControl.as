@@ -29,6 +29,8 @@ public class DecorationControl {
 
     private static var _mc:MovieClip;
 
+    private static var _layer:Sprite;
+
     private static var _setTimeout:uint;
 
 
@@ -46,20 +48,21 @@ public class DecorationControl {
     }
 
     public static function start(param1:Sprite = null):void {
-        if (_fightPetInfo.resourceId != 306 && _fightPetInfo.resourceId != 307) {
-            if (param1 != null) {
-                param1.addChild(_mc);
-            } else {
-                SceneManager.active.mapModel.front.addChild(_mc);
-            }
-        } else if (_fightPetInfo.resourceId == 307) {
-            SceneManager.active.mapModel.ground.addChild(_mc);
-            _mc.visible = false;
-        } else {
-            SceneManager.active.mapModel.content.addChild(_mc);
-        }
         _endCount = 0;
         _currCount = 0;
+        if (_fightPetInfo.resourceId == 307) {
+            _layer = SceneManager.active.mapModel.ground;
+        } else if (_fightPetInfo.resourceId == 306) {
+            _layer = SceneManager.active.mapModel.content;
+        } else {
+            _layer = param1 != null ? param1 : SceneManager.active.mapModel.front;
+        }
+        if (_mc) attach();
+    }
+
+    private static function attach():void {
+        _layer.addChild(_mc);
+        if (_fightPetInfo.resourceId == 307) _mc.visible = false;
     }
 
     public static function startLoad(param1:ResourceQueue):void {
@@ -68,6 +71,7 @@ public class DecorationControl {
 
     public static function onLoadComplete(param1:ContentInfo):void {
         _mc = param1.content;
+        if (_layer) attach();
     }
 
     public static function get resId():uint {
@@ -77,6 +81,7 @@ public class DecorationControl {
     public static function update():void {
         var _loc1_:uint = 0;
         ++_endCount;
+        if (!_mc) return;
         if (_fightPetInfo.resourceId == 301 || _fightPetInfo.resourceId == 1296) {
             if (_fightPetInfo.maxHp / 2 < _fightPetInfo.hp && _endCount != 0 && _endCount % 5 == 0) {
                 _mc.gotoAndStop(2);
@@ -156,7 +161,8 @@ public class DecorationControl {
 
     public static function dispose():void {
         clearTimeout(_setTimeout);
-        DisplayUtil.removeForParent(_mc);
+        if (_mc) DisplayUtil.removeForParent(_mc);
+        _layer = null;
         _isShowDecoration = false;
         _endCount = 0;
         _mc = null;
