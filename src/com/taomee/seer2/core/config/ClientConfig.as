@@ -30,9 +30,16 @@ public class ClientConfig {
         _isDebug = param1;
     }
 
+    /**
+     * 设置主资源根地址（网页/桌面套壳端为空串走相对路径；AIR 宿主必传完整基址，如本地代理或远端改服地址）。
+     * 非空时统一补齐末尾斜杠，供 URLUtil、DynConfig、UrlRewriter 直接拼接相对路径。
+     */
     public static function setRootURL(param1:String):void {
         if (param1 == null) {
             param1 = "";
+        }
+        if (param1.length > 0 && param1.charAt(param1.length - 1) != "/") {
+            param1 += "/";
         }
         _rootURL = param1;
     }

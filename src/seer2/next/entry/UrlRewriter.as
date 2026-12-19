@@ -1,8 +1,10 @@
 package seer2.next.entry {
 import com.adobe.crypto.MD5;
+import com.taomee.seer2.core.config.ClientConfig;
 import com.taomee.seer2.core.loader.ContentInfo;
 import com.taomee.seer2.core.loader.LoadType;
-import com.taomee.seer2.core.loader.UILoader;
+import com.taomee.seer2.core.loader.QueueLoader;
+import com.taomee.seer2.core.loader.QueuePriority;
 import com.taomee.seer2.core.utils.URLUtil;
 
 import flash.utils.ByteArray;
@@ -11,36 +13,45 @@ import mx.utils.Base64Decoder;
 
 public class UrlRewriter {
 
-    private static const airBaseURL:String = "http://43.138.190.6/seer2/";
-
     public function UrlRewriter() {
         super();
     }
 
+    /**
+     * 统一从 ClientConfig.rootURL 拉取布隆版控表（经 QueueLoader 加载，不使用以前使用的UILoader是为了避免误关登录期 LoadingBar）：
+     * - 返回 200（直连远端，无前置代理）：覆写 URLUtil.rewrite，命中布隆走 ClientConfig.rootURL，未命中回落官服；
+     * - 返回 403 或失败（桌面套壳/安卓本地代理已接管分流与缓存）：保持 URLUtil.defaultRewrite，全部请求交由代理处理。
+     */
     public static function loadConfig(onComplete:Function = null):void {
-        var bloomPathUrl:String = "config/bloom-path.data";
-        if (DynSwitch.isAIR) {
-            bloomPathUrl = airBaseURL + bloomPathUrl;
-        }
-        UILoader.load(bloomPathUrl, LoadType.TEXT, function (param1:ContentInfo):void {
-            var mightContains:Function = parseData(param1.content);
-            URLUtil.rewrite = function (param1:String):String {
-                var path:String = "/" + getPathFromURL(param1);
-                if (Boolean(mightContains(path))) {
-                    //trace("seer2-next-url-rewrite hit: " + param1);
-                    return DynSwitch.isAIR ? airBaseURL + param1 : param1;
+        QueueLoader.load(ClientConfig.rootURL + "config/bloom-path.data", LoadType.TEXT, function (info:ContentInfo):void {
+            var mightContains:Function = parseData(String(info.content));
+            var fallbackBase:String = resolveFallbackBase(DynSwitch.bloomfilterFallbackUrl);
+            URLUtil.rewrite = function (relPath:String):String {
+                if (mightContains("/" + getPathFromURL(relPath))) {
+                    return ClientConfig.rootURL + relPath;
                 }
-                //trace("seer2-next-url-rewrite miss: " + param1);
-                return (DynSwitch.isAIR ? "http:" : "") + (DynSwitch.bloomfilterFallbackUrl || "//seer2.61.com/") + param1;
+                return fallbackBase + relPath;
             };
             if (onComplete != null) {
                 onComplete();
             }
-        },function (param1:*):void {
+        }, function (info:ContentInfo):void {
             if (onComplete != null) {
                 onComplete();
             }
-        });
+        }, null, QueuePriority.HIGH);
+    }
+
+    /**
+     * 当回落地址为协议相对路径（如 "//seer2.61.com/"）且 ClientConfig.rootURL 含显式协议时，
+     * 继承主资源根的协议前缀（AIR 等无网页上下文环境不可直接请求 "//" 路径）。
+     */
+    private static function resolveFallbackBase(raw:String):String {
+        var url:String = raw || "//seer2.61.com/";
+        if (url.indexOf("//") == 0 && ClientConfig.rootURL.indexOf("://") != -1) {
+            return ClientConfig.rootURL.substring(0, ClientConfig.rootURL.indexOf("://") + 1) + url;
+        }
+        return url;
     }
 
     public static function parseData(data:String):Function {

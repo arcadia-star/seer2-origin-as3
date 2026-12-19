@@ -94,9 +94,9 @@ public class MainEntry {
 
     public function setConfig(param1:Boolean, param2:Object, param3:String, param4:Boolean = false):void {
         ClientConfig.setDebug(param1);
+        VersionManager.setup(param2);
         ClientConfig.setRootURL(param3);
         ClientConfig.setLocal(param4);
-        VersionManager.setup(param2);
     }
 
     public function get dispatcher():EventDispatcher {
