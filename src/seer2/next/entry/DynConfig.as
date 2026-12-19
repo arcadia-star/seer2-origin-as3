@@ -1,12 +1,11 @@
 package seer2.next.entry {
 
 import com.taomee.seer2.app.MainEntry;
-
-import flash.events.Event;
-import flash.events.IOErrorEvent;
-import flash.events.SecurityErrorEvent;
-import flash.net.URLLoader;
-import flash.net.URLRequest;
+import com.taomee.seer2.core.config.ClientConfig;
+import com.taomee.seer2.core.loader.ContentInfo;
+import com.taomee.seer2.core.loader.LoadType;
+import com.taomee.seer2.core.loader.QueueLoader;
+import com.taomee.seer2.core.loader.QueuePriority;
 
 public class DynConfig {
     public static var mainEntry:MainEntry;
@@ -69,32 +68,26 @@ public class DynConfig {
         })
     }
 
+    /**
+     * 这 14 个配置 XML 均为改服独占资源且早于 UrlRewriter 加载，直接基于 ClientConfig.rootURL 拼接。
+     * 通过 QueueLoader 统一受控并发与重试，不触发 UILoader 的全局 LoadingBar；
+     * 当 rootURL 指向本地缓存代理时，自动享受布隆版控与磁盘缓存。
+     */
     private static function loadXML(url:String, success:Function):void {
         loadingCnt += 1;
-        var loader:URLLoader = new URLLoader();
-        var onLoaderComplete:Function = function (event:Event):void {
-            loader.removeEventListener(Event.COMPLETE, onLoaderComplete);
-            loader.removeEventListener(IOErrorEvent.IO_ERROR, onLoaderError);
-            loader.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, onLoaderError);
-            var xml:XML = new XML(loader.data);
-            success(xml);
+        QueueLoader.load(ClientConfig.rootURL + url, LoadType.TEXT, function (info:ContentInfo):void {
+            try {
+                success(new XML(info.content));
+            } catch (error:Error) {
+                trace("DynConfig parse XML error:", url, error);
+            }
             loadingCnt -= 1;
             tryCallback();
-        };
-        var onLoaderError:Function = function (event:Event):void {
-            loader.removeEventListener(Event.COMPLETE, onLoaderComplete);
-            loader.removeEventListener(IOErrorEvent.IO_ERROR, onLoaderError);
-            loader.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, onLoaderError);
+        }, function (info:ContentInfo):void {
             trace("DynConfig loadXML error:", url);
             loadingCnt -= 1;
             tryCallback();
-        }
-        loader.addEventListener(Event.COMPLETE, onLoaderComplete);
-        loader.addEventListener(IOErrorEvent.IO_ERROR, onLoaderError);
-        loader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onLoaderError);
-        var targetURL:String = (DynSwitch.isAIR ? "http://43.138.190.6/seer2/" : "") + url;
-        var request:URLRequest = new URLRequest(targetURL);
-        loader.load(request);
+        }, null, QueuePriority.HIGH);
     }
 
     private static function tryCallback():void {
