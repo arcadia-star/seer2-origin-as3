@@ -6,12 +6,16 @@ import com.taomee.seer2.app.arena.controller.FightController;
 import com.taomee.seer2.app.arena.data.ArenaDataInfo;
 import com.taomee.seer2.app.arena.data.BuffResultInfo;
 import com.taomee.seer2.app.arena.data.BuffResultInfoRoundData;
+import com.taomee.seer2.app.arena.data.ExtraHpBatchInfo;
+import com.taomee.seer2.app.arena.data.ExtraHpEntryInfo;
 import com.taomee.seer2.app.arena.data.FightResultInfo;
 import com.taomee.seer2.app.arena.data.FighterBuffInfo;
 import com.taomee.seer2.app.arena.data.FighterInfo;
 import com.taomee.seer2.app.arena.data.FighterTurnResultInfo;
 import com.taomee.seer2.app.arena.data.ItemUseResultInfo;
+import com.taomee.seer2.app.arena.data.PetStateSyncInfo;
 import com.taomee.seer2.app.arena.data.RevenueInfo;
+import com.taomee.seer2.app.arena.data.StateSyncInfo;
 import com.taomee.seer2.app.arena.data.TeamInfo;
 import com.taomee.seer2.app.arena.data.TurnResultInfo;
 import com.taomee.seer2.app.arena.effect.SkillSound;
@@ -97,6 +101,7 @@ public class FightUI extends Sprite {
     private var _fitResult:Object;
     private var _fitActor:Object;
     private var _fitChangePending:Boolean = false;
+    private var _hasServerStateSync:Boolean = false;
 
     public function FightUI() {
     }
@@ -157,6 +162,8 @@ public class FightUI extends Sprite {
         pushProcessor(CommandSet.FIGHT_USE_SKILL_1502, processor1502CmdSkill);
         pushProcessor(CommandSet.FIGHT_END_1507, processor1507FightEnd);
         pushProcessor(CommandSet.FIGHT_ESCAPE_1509, processor1509CmdEscape);
+        pushProcessor(CommandSet.FIGHT_EXTRA_HP_NOTIFY_7101, processor7101ExtraHp);
+        pushProcessor(CommandSet.FIGHT_STATE_SYNC_7102, processor7102StateSync);
         Connection.addErrorHandler(CommandSet.FIGHT_CATCH_PET_1031, processorCmdError);
         Connection.addErrorHandler(CommandSet.FIGHT_CHANGE_FIGHTER_1032, processorCmdError);
         Connection.addErrorHandler(CommandSet.FIGHT_USE_MEDICINE_1048, processorCmdError);
@@ -385,15 +392,17 @@ public class FightUI extends Sprite {
 
         continueFit();
 
-        //怒气修正，服务端少了下发，只能本地修正
-        addPetAnger(_arenaData.left.slave, 15);
-        addPetAnger(_arenaData.right.slave, 15);
-        AngerCorrecter.angerFix(_arenaData.left.master, _arenaData.right.master,
-                rawFighterInfo(_rawArenaData.leftTeam.teamInfo.leaderId, _arenaData.left.master.pid).resourceId,
-                rawFighterInfo(_rawArenaData.rightTeam.teamInfo.leaderId, _arenaData.right.master.pid).resourceId
-        );
-        addPetAnger(_arenaData.left.master, 0);
-        addPetAnger(_arenaData.right.master, 0);
+        if (!_hasServerStateSync) {
+            //怒气修正，服务端少了下发，只能本地修正
+            addPetAnger(_arenaData.left.slave, 15);
+            addPetAnger(_arenaData.right.slave, 15);
+            AngerCorrecter.angerFix(_arenaData.left.master, _arenaData.right.master,
+                    rawFighterInfo(_rawArenaData.leftTeam.teamInfo.leaderId, _arenaData.left.master.pid).resourceId,
+                    rawFighterInfo(_rawArenaData.rightTeam.teamInfo.leaderId, _arenaData.right.master.pid).resourceId
+            );
+            addPetAnger(_arenaData.left.master, 0);
+            addPetAnger(_arenaData.right.master, 0);
+        }
 
         _operation = [];
         _arenaData.round = round;
@@ -790,6 +799,81 @@ public class FightUI extends Sprite {
         clearCountDown();
     }
 
+    internal function processor7101ExtraHp(param1:MessageEvent):void {
+        var batch:ExtraHpBatchInfo = new ExtraHpBatchInfo(param1.message.getRawData());
+        for (var i:int = 0; i < batch.entries.length; i++) {
+            var entry:ExtraHpEntryInfo = batch.entries[i];
+            var pet:PetData = findPetData(entry.userId, entry.catchTime);
+            if (!pet) {
+                continue;
+            }
+            if (entry.maxHp > 0) {
+                pet.maxHp = entry.maxHp;
+            }
+            pet.hp = entry.hp > 0 ? entry.hp : 0;
+            var frame:FrameData = new FrameData;
+            if (pet.position > 0 && entry.changeHp !== 0) {
+                frame.event = new EventData();
+                frame.event.side = teamSide(entry.userId);
+                frame.event.delay = 250;
+                if (entry.changeHp < 0) {
+                    frame.event.type = EventData.HP_DECREASE;
+                    frame.event.change = -entry.changeHp;
+                } else {
+                    frame.event.type = EventData.HP_INCREASE;
+                    frame.event.change = entry.changeHp;
+                }
+            }
+            var labelText:String = entry.label && entry.label.length > 0 ? entry.label : (entry.changeHp < 0 ? "额外伤害" : "体力回复");
+            var deltaText:String = entry.changeHp < 0 ? String(entry.changeHp) : "+" + String(entry.changeHp);
+            var color:String = entry.changeHp < 0 ? "#ff6666" : "#66ff66";
+            var prefix:String = pet.position === 0 ? "(后备)" : "";
+            frame.logs = new Vector.<String>();
+            frame.logs.push("<font color='#ffffff'>[" + _arenaData.round + "]</font><font color='#00ffff'>" + prefix + pet.name + "</font><font color='#ffffff'>" + labelText + "</font><font color='" + color + "'>" + deltaText + "</font>");
+            frame.smooth = FrameData.SMOOTH_TRUE;
+            pushNextFrame(frame);
+        }
+    }
+
+    internal function processor7102StateSync(param1:MessageEvent):void {
+        _hasServerStateSync = true;
+        var sync:StateSyncInfo = new StateSyncInfo(param1.message.getRawData());
+        if (sync.round > 0) {
+            _arenaData.round = sync.round;
+        }
+        updateWeather(sync.weather);
+        for (var i:int = 0; i < sync.pets.length; i++) {
+            var petSync:PetStateSyncInfo = sync.pets[i];
+            var pet:PetData = findPetData(petSync.userId, petSync.catchTime);
+            if (!pet) {
+                continue;
+            }
+            pet.position = petSync.position;
+            if (petSync.maxHp > 0) {
+                pet.maxHp = petSync.maxHp;
+            }
+            pet.hp = (petSync.alive && petSync.hp > 0) ? petSync.hp : 0;
+            var angerVal:int = petSync.anger;
+            if (angerVal < 0) {
+                angerVal = 0;
+            } else if (angerVal > 100) {
+                angerVal = 100;
+            }
+            pet.anger = angerVal;
+            pet.atk = petSync.changedAtk;
+            pet.def = petSync.changedDefence;
+            pet.spa = petSync.changedSpecialAtk;
+            pet.spd = petSync.changedSpecialDefence;
+            pet.spe = petSync.changedSpeed;
+            pet.buffs = fromBuff(petSync.buffInfoVec);
+        }
+        _arenaData.left.init();
+        _arenaData.right.init();
+        var frame:FrameData = new FrameData;
+        frame.smooth = FrameData.SMOOTH_TRUE;
+        pushNextFrame(frame);
+    }
+
     internal function processorCmdError(param1:MessageEvent):void {
         if (param1.message.commandId === 1032) {
             _fitChangePending = false;
@@ -1049,6 +1133,19 @@ public class FightUI extends Sprite {
             team = _arenaData.right;
         }
         return team;
+    }
+
+    private function findPetData(uid:int, pid:uint):PetData {
+        var team:TeamData = teamData(uid);
+        if (!team) {
+            return null;
+        }
+        for (var i:int = 0; i < team.pets.length; i++) {
+            if (team.pets[i].pid === pid) {
+                return team.pets[i];
+            }
+        }
+        return null;
     }
 
     private function petData(uid:int, pid:uint):PetData {

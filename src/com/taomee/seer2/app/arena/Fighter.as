@@ -160,6 +160,13 @@ public class Fighter extends AnimateElement {
         this._fighterInfo.maxHp = this._fighterTurnResultInfo.maxHp;
         this.updateAnger(this._fighterTurnResultInfo.anger);
         this.updateFighterBuffer(this._fighterTurnResultInfo.buffInfoVec);
+        this._fighterInfo.updateStages(
+            this._fighterTurnResultInfo.changedAtk,
+            this._fighterTurnResultInfo.changedDefence,
+            this._fighterTurnResultInfo.changedSpecialAtk,
+            this._fighterTurnResultInfo.changedSpecialDefence,
+            this._fighterTurnResultInfo.changedSpeed
+        );
     }
 
     public function updateAnger(param1:uint):void {

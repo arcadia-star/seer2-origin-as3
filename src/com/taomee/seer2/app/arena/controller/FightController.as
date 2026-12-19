@@ -17,6 +17,7 @@ import com.taomee.seer2.app.config.FitConfig;
 import com.taomee.seer2.app.config.ItemConfig;
 import com.taomee.seer2.app.config.item.EmblemItemDefinition;
 import com.taomee.seer2.app.config.pet.PetFitDefinition;
+import com.taomee.seer2.app.config.skill.SkillTypeRelation;
 import com.taomee.seer2.app.inventory.ItemManager;
 import com.taomee.seer2.app.net.CommandSet;
 import com.taomee.seer2.app.net.Connection;
@@ -70,8 +71,16 @@ public class FightController implements IFightController {
 
     private var _pvpFightChangeInfos:Vector.<PvpFightChangeInfo>;
 
+    private var _extraHpBatches:Vector.<ExtraHpBatchInfo>;
+
+    private var _stateSyncQueue:Vector.<StateSyncInfo>;
+
+    private var _hasServerStateSync:Boolean = false;
+
     public function FightController(param1:ArenaScene) {
         this._pvpFightChangeInfos = new Vector.<PvpFightChangeInfo>();
+        this._extraHpBatches = new Vector.<ExtraHpBatchInfo>();
+        this._stateSyncQueue = new Vector.<StateSyncInfo>();
         super();
         this._scene = param1;
         FightController.isChangeSuccess = 0;
@@ -105,6 +114,8 @@ public class FightController implements IFightController {
         this._processores.push(new Processor_17(this._scene));
         this._processores.push(new Processor_18(this._scene));
         this._processores.push(new Processor_19(this._scene));
+        this._processores.push(new Processor_7101(this._scene));
+        this._processores.push(new Processor_7102(this._scene));
     }
 
     public function addPar(param1:Sprite):void {
@@ -286,6 +297,160 @@ public class FightController implements IFightController {
         this._pvpFightChangeInfos.push(param1);
     }
 
+    public function get hasServerStateSync():Boolean {
+        return this._hasServerStateSync;
+    }
+
+    public function addExtraHpBatch(param1:ExtraHpBatchInfo):void {
+        this._extraHpBatches.push(param1);
+    }
+
+    public function addStateSync(param1:StateSyncInfo):void {
+        this._hasServerStateSync = true;
+        if (param1.reason == StateSyncInfo.REASON_SWITCH && this._fightState != FightState.FIGHTING && this._turnResultInfoVec.length == 0 && this._extraHpBatches.length == 0) {
+            this.applyStateSync(param1);
+            return;
+        }
+        this._stateSyncQueue.push(param1);
+    }
+
+    public function consumeTurnExtraHp(param1:int):void {
+        if (param1 <= 0 || this._extraHpBatches.length == 0) {
+            return;
+        }
+        var _loc2_:Vector.<ExtraHpBatchInfo> = new Vector.<ExtraHpBatchInfo>();
+        var _loc3_:uint = 0;
+        var _loc4_:int = 0;
+        var _loc5_:int = int(this._extraHpBatches.length);
+        while (_loc4_ < _loc5_) {
+            var _loc6_:ExtraHpBatchInfo = this._extraHpBatches[_loc4_];
+            if (_loc6_.phase == ExtraHpBatchInfo.PHASE_TURN && _loc6_.notifyIndex == param1) {
+                _loc3_ = this.playExtraHpBatch(_loc6_, _loc3_);
+            } else {
+                _loc2_.push(_loc6_);
+            }
+            _loc4_++;
+        }
+        this._extraHpBatches = _loc2_;
+    }
+
+    public function consumeNextTurnEndStateSync():void {
+        var _loc1_:int = 0;
+        var _loc2_:int = int(this._stateSyncQueue.length);
+        while (_loc1_ < _loc2_) {
+            if (this._stateSyncQueue[_loc1_].reason == StateSyncInfo.REASON_TURN_END) {
+                var _loc3_:StateSyncInfo = this._stateSyncQueue.splice(_loc1_, 1)[0];
+                this.applyStateSync(_loc3_);
+                return;
+            }
+            _loc1_++;
+        }
+    }
+
+    public function flushPendingEvents():void {
+        var _loc1_:uint = 0;
+        while (this._extraHpBatches.length > 0) {
+            _loc1_ = this.playExtraHpBatch(this._extraHpBatches.shift(), _loc1_);
+        }
+        while (this._stateSyncQueue.length > 0) {
+            this.applyStateSync(this._stateSyncQueue.shift());
+        }
+    }
+
+    private function playExtraHpBatch(param1:ExtraHpBatchInfo, param2:uint = 0):uint {
+        if (param1 == null || param1.entries == null) {
+            return param2;
+        }
+        var _loc3_:uint = param2;
+        var _loc4_:int = 0;
+        var _loc5_:int = int(param1.entries.length);
+        var _loc6_:Boolean = false;
+        while (_loc4_ < _loc5_) {
+            var _loc7_:ExtraHpEntryInfo = param1.entries[_loc4_];
+            var _loc8_:Fighter = this._scene.arenaData.getFighter(_loc7_.userId, _loc7_.catchTime);
+            if (_loc8_ != null) {
+                _loc6_ = true;
+                if (_loc7_.maxHp > 0) {
+                    _loc8_.fighterInfo.maxHp = uint(_loc7_.maxHp);
+                }
+                _loc8_.fighterInfo.hp = _loc7_.hp > 0 ? uint(_loc7_.hp) : 0;
+                var _loc9_:String = _loc7_.label && _loc7_.label.length > 0 ? _loc7_.label : (_loc7_.changeHp < 0 ? "额外伤害" : "体力回复");
+                var _loc10_:String = _loc7_.changeHp < 0 ? String(_loc7_.changeHp) : "+" + String(_loc7_.changeHp);
+                var _loc11_:String = _loc7_.changeHp < 0 ? "#ff6666" : "#66ff66";
+                this.arenaUIController.entryValue("<font color='#00ffff'>" + _loc8_.fighterInfo.name + "</font><font color='#ffffff'> " + _loc9_ + " </font><font color='" + _loc11_ + "'>" + _loc10_ + "</font>");
+                if (_loc8_.fighterInfo.position == FightPostion.MAIN || _loc8_.fighterInfo.position == FightPostion.SUB) {
+                    if (_loc7_.changeHp > 0) {
+                        ArenaAnimationManager.createAnimation(ArenaAnimationType.HPINCREASE, {
+                            "fightSide": _loc8_.fighterSide,
+                            "fighter": _loc8_,
+                            "changedHp": _loc7_.changeHp,
+                            "startInterval": _loc3_
+                        });
+                        _loc3_ += 30;
+                    } else if (_loc7_.changeHp < 0) {
+                        var _loc12_:int = Math.abs(_loc7_.changeHp);
+                        ArenaAnimationManager.createAnimation(ArenaAnimationType.HPDECREASE, {
+                            "reducedHp": _loc12_,
+                            "initChangeHp": _loc12_,
+                            "fighter": _loc8_,
+                            "fightSide": _loc8_.fighterSide,
+                            "isBaoJi": false,
+                            "skillTypeRelation": SkillTypeRelation.YIBAN
+                        });
+                        if (_loc8_.fighterInfo.hp == 0 && _loc8_.action != FighterActionType.DEAD) {
+                            _loc8_.action = FighterActionType.DEAD;
+                        }
+                    }
+                }
+            }
+            _loc4_++;
+        }
+        if (_loc6_) {
+            this.arenaUIController.updateStatusPanel();
+        }
+        return _loc3_;
+    }
+
+    private function applyStateSync(param1:StateSyncInfo):void {
+        if (param1 == null) {
+            return;
+        }
+        if (param1.round > 0) {
+            this._scene.arenaData.turnCount = param1.round;
+        }
+        this._scene.updateWeather(param1.weather);
+        var _loc2_:int = 0;
+        var _loc3_:int = int(param1.pets.length);
+        while (_loc2_ < _loc3_) {
+            var _loc4_:PetStateSyncInfo = param1.pets[_loc2_];
+            var _loc5_:Fighter = this._scene.arenaData.getFighter(_loc4_.userId, _loc4_.catchTime);
+            if (_loc5_ != null) {
+                if (_loc4_.maxHp > 0) {
+                    _loc5_.fighterInfo.maxHp = uint(_loc4_.maxHp);
+                }
+                _loc5_.fighterInfo.hp = (_loc4_.alive && _loc4_.hp > 0) ? uint(_loc4_.hp) : 0;
+                var _loc6_:int = _loc4_.anger;
+                if (_loc6_ < 0) {
+                    _loc6_ = 0;
+                } else if (_loc6_ > 100) {
+                    _loc6_ = 100;
+                }
+                _loc5_.updateAnger(uint(_loc6_));
+                _loc5_.updateFighterBuffer(_loc4_.buffInfoVec);
+                _loc5_.fighterInfo.updateStages(
+                    _loc4_.changedAtk,
+                    _loc4_.changedDefence,
+                    _loc4_.changedSpecialAtk,
+                    _loc4_.changedSpecialDefence,
+                    _loc4_.changedSpeed
+                );
+            }
+            _loc2_++;
+        }
+        this.arenaUIController.updateStatusPanel();
+        this.arenaUIController.updateAngerBar();
+    }
+
     private function excutePvpFightInfo():void {
         var _loc1_:PvpFightChangeInfo = null;
         while (this._pvpFightChangeInfos.length > 0) {
@@ -314,6 +479,8 @@ public class FightController implements IFightController {
         this._scene = null;
         this._buffResultInfoVec = null;
         this._turnResultInfoVec = null;
+        this._extraHpBatches = null;
+        this._stateSyncQueue = null;
         this._revenueInfo = null;
         this._resultInfo = null;
         this._fightChangeController.dispose();
@@ -339,6 +506,21 @@ public class FightController implements IFightController {
 
     private function angerAndTurnCorrect():void {
         _isFightAngle = false;
+        if (this._hasServerStateSync) {
+            if (isLeftPetDead) {
+                isLeftPetDead = false;
+            }
+            if (isChangeSuccess == 1 && isRightPetDead) {
+                isChangeSuccess = 0;
+                isRightPetDead = false;
+            }
+            if (metamorphosis) {
+                metamorphosis = false;
+                Processor_19.isChangeIng = false;
+            }
+            DecorationControl._trunCount += 1;
+            return;
+        }
         if (this.rightSubFighter != null) {
             this.rightSubFighter.updateAnger(this.rightSubFighter.fighterInfo.fightAnger + 15);
         }
@@ -367,6 +549,7 @@ public class FightController implements IFightController {
     private function startNextTurn():void {
         ArenaAnimationManager.hideWaiting();
         this._fightChangeController.checkRightFighterChanged();
+        this.flushPendingEvents();
         this.angerAndTurnCorrect();
         if (isChangeSuccess == 1 || isRightPetDead) {
             isChangeSuccess = 0;

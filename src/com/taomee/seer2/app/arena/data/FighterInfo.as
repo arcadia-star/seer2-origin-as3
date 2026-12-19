@@ -48,6 +48,18 @@ public class FighterInfo {
 
     private var _fightBuffInfoVec:Vector.<FighterBuffInfo>;
 
+    private var _changedAtk:int = 0;
+
+    private var _changedDefence:int = 0;
+
+    private var _changedSpecialAtk:int = 0;
+
+    private var _changedSpecialDefence:int = 0;
+
+    private var _changedSpeed:int = 0;
+
+    private var _hasStageSync:Boolean = false;
+
     public function FighterInfo(param1:uint, param2:IDataInput) {
         this._fightBuffInfoVec = new Vector.<FighterBuffInfo>();
         super();
@@ -274,6 +286,39 @@ public class FighterInfo {
 
     public function set position(param1:uint):void {
         this._position = param1;
+    }
+
+    public function updateStages(param1:int, param2:int, param3:int, param4:int, param5:int):void {
+        this._changedAtk = param1;
+        this._changedDefence = param2;
+        this._changedSpecialAtk = param3;
+        this._changedSpecialDefence = param4;
+        this._changedSpeed = param5;
+        this._hasStageSync = true;
+    }
+
+    public function get hasStageSync():Boolean {
+        return this._hasStageSync;
+    }
+
+    public function get changedAtk():int {
+        return this._changedAtk;
+    }
+
+    public function get changedDefence():int {
+        return this._changedDefence;
+    }
+
+    public function get changedSpecialAtk():int {
+        return this._changedSpecialAtk;
+    }
+
+    public function get changedSpecialDefence():int {
+        return this._changedSpecialDefence;
+    }
+
+    public function get changedSpeed():int {
+        return this._changedSpeed;
     }
 }
 }

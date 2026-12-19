@@ -137,15 +137,27 @@ public class BuffIconBar extends Sprite {
     }
 
     private function showTraitChangedIcon(param1:uint):int {
-        if (this._fighter.fighterTurnResultInfo == null) {
+        var _loc2_:int = int(param1);
+        var _loc3_:int = 0;
+        var _loc4_:int = 0;
+        var _loc5_:int = 0;
+        var _loc6_:int = 0;
+        var _loc7_:int = 0;
+        if (this._fighter.fighterInfo != null && this._fighter.fighterInfo.hasStageSync) {
+            _loc3_ = this._fighter.fighterInfo.changedAtk;
+            _loc4_ = this._fighter.fighterInfo.changedDefence;
+            _loc5_ = this._fighter.fighterInfo.changedSpecialAtk;
+            _loc6_ = this._fighter.fighterInfo.changedSpecialDefence;
+            _loc7_ = this._fighter.fighterInfo.changedSpeed;
+        } else if (this._fighter.fighterTurnResultInfo != null) {
+            _loc3_ = this._fighter.fighterTurnResultInfo.changedAtk;
+            _loc4_ = this._fighter.fighterTurnResultInfo.changedDefence;
+            _loc5_ = this._fighter.fighterTurnResultInfo.changedSpecialAtk;
+            _loc6_ = this._fighter.fighterTurnResultInfo.changedSpecialDefence;
+            _loc7_ = this._fighter.fighterTurnResultInfo.changedSpeed;
+        } else {
             return 0;
         }
-        var _loc2_:int = int(param1);
-        var _loc3_:int = this._fighter.fighterTurnResultInfo.changedAtk;
-        var _loc4_:int = this._fighter.fighterTurnResultInfo.changedDefence;
-        var _loc5_:int = this._fighter.fighterTurnResultInfo.changedSpecialAtk;
-        var _loc6_:int = this._fighter.fighterTurnResultInfo.changedSpecialDefence;
-        var _loc7_:int = this._fighter.fighterTurnResultInfo.changedSpeed;
         if (_loc3_ != 0) {
             this.addTraitIcon(TRAIT_ATK, _loc2_, _loc3_);
             _loc2_++;

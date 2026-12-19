@@ -707,6 +707,10 @@ public class CommandSet {
 
     public static const CLI_GET_MASCOT_BLOOD_AND_STATE_1566:Command = new Command(1566, "吉祥物的血量和吉祥物的状态");
 
+    public static const FIGHT_EXTRA_HP_NOTIFY_7101:Command = new Command(7101, "战斗额外伤害及体力变化通知");
+
+    public static const FIGHT_STATE_SYNC_7102:Command = new Command(7102, "战斗精灵状态及印记全量同步");
+
 
     public function CommandSet() {
         super();
