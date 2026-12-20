@@ -8,6 +8,7 @@ import com.taomee.seer2.app.arena.util.FightMode;
 import com.taomee.seer2.app.arena.util.FightSide;
 import com.taomee.seer2.app.net.CommandSet;
 import com.taomee.seer2.app.net.Connection;
+import com.taomee.seer2.app.popup.AlertManager;
 import com.taomee.seer2.core.net.MessageEvent;
 import com.taomee.seer2.core.scene.LayerManager;
 
@@ -91,15 +92,18 @@ public class ArenaResourceLoadCMD implements IArenaBaseCMD {
             }
         }
 
-        //拦截，换自定义的UI
-        if (FightUI.enable) {
-            _init4FightUi();
-            var fightUI:FightUI = new FightUI;
+        // 强制使用 FightUI（支持 7101 帧协议）；若 FramePlayer.swf 尚未预加载完成则先加载再初始化
+        FightUI.enable = true;
+        _init4FightUi();
+        var arenaSceneRef:ArenaScene = _arenaScene;
+        var arenaDataRef:ArenaDataInfo = _arenaData;
+        FightUI.ensureLoaded(function ():void {
+            var fightUI:FightUI = new FightUI();
             LayerManager.root.addChildAt(fightUI, 1);
-            fightUI.init(_arenaScene, _arenaData);
-        } else {
-            this._onGetInfoComplete();
-        }
+            fightUI.init(arenaSceneRef, arenaDataRef);
+        }, function (reason:String):void {
+            AlertManager.showAutoCloseAlert(reason, 5, arenaSceneRef.exitFight);
+        });
         this.dispose();
     }
 

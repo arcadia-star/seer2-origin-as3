@@ -3,7 +3,6 @@ import com.taomee.seer2.app.arena.ArenaScene;
 import com.taomee.seer2.app.arena.Fighter;
 import com.taomee.seer2.app.arena.animation.ArenaAnimationManager;
 import com.taomee.seer2.app.arena.animation.ArenaAnimationType;
-import com.taomee.seer2.app.arena.controller.FightController;
 import com.taomee.seer2.app.arena.controller.IArenaUIController;
 import com.taomee.seer2.app.arena.controller.IFightController;
 import com.taomee.seer2.app.arena.data.BuffResultInfo;
@@ -56,10 +55,6 @@ public class FightTurnResultParser extends EventDispatcher {
         } else {
             this.parseBuffResult(false, SkillTypeRelation.YIBAN);
             this._scene.arenaData.effectHpPackage11();
-            var _loc3_:FightController = this._scene.fightController as FightController;
-            if (_loc3_ != null) {
-                _loc3_.flushPendingEvents();
-            }
             this.dispatchParseEvent(PARSE_END);
         }
     }
@@ -105,21 +100,11 @@ public class FightTurnResultParser extends EventDispatcher {
             ++_turnActionCount;
             if (atkee == atker || _turnActionCount == recordCount) {
                 _turnActionCount = 0;
-                var fc:FightController = _scene.fightController as FightController;
-                if (parsingTurnResultInfo && fc != null) {
-                    fc.consumeTurnExtraHp(parsingTurnResultInfo.notifyIndex);
-                }
                 if (_turnResultInfoVec.length > 0) {
-                    if (fc != null) {
-                        fc.consumeNextTurnEndStateSync();
-                    }
                     parseTurnResultInfo(_turnResultInfoVec.pop());
                 } else {
                     if (parsingTurnResultInfo) {
                         parseBuffResult(false, SkillTypeRelation.YIBAN);
-                    }
-                    if (fc != null) {
-                        fc.flushPendingEvents();
                     }
                     arenaUIController.updateStatusPanel();
                     dispatchParseEvent(PARSE_END);

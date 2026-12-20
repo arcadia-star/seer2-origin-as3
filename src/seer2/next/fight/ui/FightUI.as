@@ -6,16 +6,12 @@ import com.taomee.seer2.app.arena.controller.FightController;
 import com.taomee.seer2.app.arena.data.ArenaDataInfo;
 import com.taomee.seer2.app.arena.data.BuffResultInfo;
 import com.taomee.seer2.app.arena.data.BuffResultInfoRoundData;
-import com.taomee.seer2.app.arena.data.ExtraHpBatchInfo;
-import com.taomee.seer2.app.arena.data.ExtraHpEntryInfo;
 import com.taomee.seer2.app.arena.data.FightResultInfo;
 import com.taomee.seer2.app.arena.data.FighterBuffInfo;
 import com.taomee.seer2.app.arena.data.FighterInfo;
 import com.taomee.seer2.app.arena.data.FighterTurnResultInfo;
 import com.taomee.seer2.app.arena.data.ItemUseResultInfo;
-import com.taomee.seer2.app.arena.data.PetStateSyncInfo;
 import com.taomee.seer2.app.arena.data.RevenueInfo;
-import com.taomee.seer2.app.arena.data.StateSyncInfo;
 import com.taomee.seer2.app.arena.data.TeamInfo;
 import com.taomee.seer2.app.arena.data.TurnResultInfo;
 import com.taomee.seer2.app.arena.effect.SkillSound;
@@ -62,6 +58,8 @@ import com.taomee.seer2.core.utils.URLUtil;
 
 import flash.display.Sprite;
 import flash.events.ErrorEvent;
+import flash.utils.ByteArray;
+import flash.utils.Endian;
 import flash.utils.IDataInput;
 
 import seer2.next.entry.DynSwitch;
@@ -72,13 +70,72 @@ import seer2.next.fight.ui.event.OperateData;
 import seer2.next.utils.JsUtils;
 
 public class FightUI extends Sprite {
-    public static var enable:Boolean = false;
+    public static var enable:Boolean = true;
     public static var disableMoveFrame:Boolean = false;
     public static var clazz:Class;
+    private static var _loadingClazz:Boolean = false;
+    private static var _readyCallbacks:Vector.<Object> = new Vector.<Object>();
     {
-        UILoader.load(URLUtil.getUISwf("FramePlayer"), LoadType.SWF, function (param1:ContentInfo):void {
-            clazz = param1.domain.getDefinition("FramePlayer") as Class;
+        preloadClazz();
+    }
+
+    private static function preloadClazz():void {
+        if (clazz || _loadingClazz) {
+            return;
+        }
+        var url:String;
+        try {
+            url = URLUtil.getUISwf("FramePlayer");
+        } catch (e:Error) {
+            failReadyCallbacks("FramePlayer 地址解析失败：" + e.message);
+            return;
+        }
+        _loadingClazz = true;
+        UILoader.load(url, LoadType.SWF, function (param1:ContentInfo):void {
+            _loadingClazz = false;
+            try {
+                clazz = param1.domain.getDefinition("FramePlayer") as Class;
+            } catch (err:Error) {
+                clazz = null;
+                failReadyCallbacks("FramePlayer 类解析失败：" + err.message);
+                return;
+            }
+            if (!clazz) {
+                failReadyCallbacks("FramePlayer.swf 缺少 FramePlayer 导出类");
+                return;
+            }
+            while (_readyCallbacks.length > 0) {
+                var item:Object = _readyCallbacks.shift();
+                if (item && item.ok != null) {
+                    item.ok();
+                }
+            }
+        }, function (info:ContentInfo = null):void {
+            _loadingClazz = false;
+            failReadyCallbacks("FramePlayer.swf 加载失败，请检查客户端 res/ui/FramePlayer.swf");
         });
+    }
+
+    private static function failReadyCallbacks(reason:String):void {
+        if (_readyCallbacks.length === 0) {
+            return;
+        }
+        var pending:Vector.<Object> = _readyCallbacks.concat();
+        _readyCallbacks.length = 0;
+        for (var i:int = 0; i < pending.length; i++) {
+            if (pending[i] && pending[i].fail != null) {
+                pending[i].fail(reason);
+            }
+        }
+    }
+
+    public static function ensureLoaded(cb:Function, onError:Function = null):void {
+        if (clazz) {
+            cb();
+            return;
+        }
+        _readyCallbacks.push({ok: cb, fail: onError});
+        preloadClazz();
     }
     private var _arenaScene:ArenaScene;
     private var _rawArenaData:ArenaDataInfo;
@@ -102,7 +159,8 @@ public class FightUI extends Sprite {
     private var _fitResult:Object;
     private var _fitActor:Object;
     private var _fitChangePending:Boolean = false;
-    private var _hasServerStateSync:Boolean = false;
+    private var _useFrameProtocol:Boolean = false;
+    private var _lastFrameBatchSeq:uint = 0;
 
     public function FightUI() {
     }
@@ -163,8 +221,7 @@ public class FightUI extends Sprite {
         pushProcessor(CommandSet.FIGHT_USE_SKILL_1502, processor1502CmdSkill);
         pushProcessor(CommandSet.FIGHT_END_1507, processor1507FightEnd);
         pushProcessor(CommandSet.FIGHT_ESCAPE_1509, processor1509CmdEscape);
-        pushProcessor(CommandSet.FIGHT_EXTRA_HP_NOTIFY_7101, processor7101ExtraHp);
-        pushProcessor(CommandSet.FIGHT_STATE_SYNC_7102, processor7102StateSync);
+        pushProcessor(CommandSet.FIGHT_FRAME_BATCH_NOTIFY_7101, processor7101FrameBatch);
         Connection.addErrorHandler(CommandSet.FIGHT_CATCH_PET_1031, processorCmdError);
         Connection.addErrorHandler(CommandSet.FIGHT_CHANGE_FIGHTER_1032, processorCmdError);
         Connection.addErrorHandler(CommandSet.FIGHT_USE_MEDICINE_1048, processorCmdError);
@@ -393,7 +450,7 @@ public class FightUI extends Sprite {
 
         continueFit();
 
-        if (!_hasServerStateSync) {
+        if (!_useFrameProtocol) {
             //怒气修正，服务端少了下发，只能本地修正
             addPetAnger(_arenaData.left.slave, 15);
             addPetAnger(_arenaData.right.slave, 15);
@@ -724,7 +781,7 @@ public class FightUI extends Sprite {
         }
         if (!confirmOperation(param1)) return;
         nextPetOperate();
-        if (!normal) {
+        if (!_useFrameProtocol && !normal) {
             _changePet = [normal];
         }
     }
@@ -753,6 +810,7 @@ public class FightUI extends Sprite {
     internal function processor1507FightEnd(param1:MessageEvent):void {
         endInput();
         _fightResult = new FightResultInfo(param1.message.getRawDataCopy());
+        _fightResult.updateWinnerSider(_rawArenaData.fightMode, _rawArenaData.leftTeam, _rawArenaData.rightTeam);
         _fitActor = null;
         _fitResult = null;
 
@@ -780,13 +838,14 @@ public class FightUI extends Sprite {
             //鱼自动战斗开启时不展示面板
             pushNextFunc(onFightEnd);
         } else {
+            var hasRevenue:Boolean = _fightRevenue && _fightRevenue.fighterRevenueInfoVec.length > 0;
             var frame:FrameData = new FrameData;
             frame.end = new EndData();
             frame.end.winner = _fightResult.showWinnerSider;
-            frame.end.alert = _fightRevenue.fighterRevenueInfoVec.length > 0 ? EndData.HIDDEN : EndData.DEFAULT;
+            frame.end.alert = hasRevenue ? EndData.HIDDEN : EndData.DEFAULT;
             pushNextFrame(frame);
             pushNextFunc(function ():void {
-                if (_fightRevenue.fighterRevenueInfoVec.length > 0) {
+                if (hasRevenue) {
                     pushNextFunc(function ():void {
                         new FightResultPanelWrapper(onFightEnd).show(PetInfoManager.getAllBagPetInfo(), _fightRevenue, _fightResult);
                     });
@@ -801,79 +860,353 @@ public class FightUI extends Sprite {
         confirmOperation(param1);
     }
 
-    internal function processor7101ExtraHp(param1:MessageEvent):void {
-        var batch:ExtraHpBatchInfo = new ExtraHpBatchInfo(param1.message.getRawData());
-        for (var i:int = 0; i < batch.entries.length; i++) {
-            var entry:ExtraHpEntryInfo = batch.entries[i];
-            var pet:PetData = findPetData(entry.userId, entry.catchTime);
-            if (!pet) {
-                continue;
+    internal function processor7101FrameBatch(param1:MessageEvent):void {
+        var raw:IDataInput = param1.message.getRawData();
+        var seq:uint = raw.readUnsignedInt();
+        var encoding:uint = raw.readUnsignedByte();
+        var payloadLen:uint = raw.readUnsignedInt();
+        if (seq > 0 && seq <= _lastFrameBatchSeq) {
+            return;
+        }
+        _lastFrameBatchSeq = seq;
+        _useFrameProtocol = true;
+
+        var payloadBytes:ByteArray = new ByteArray();
+        payloadBytes.endian = Endian.LITTLE_ENDIAN;
+        if (payloadLen > 0) {
+            raw.readBytes(payloadBytes, 0, payloadLen);
+        }
+        if (encoding === 1) {
+            payloadBytes.uncompress();
+        }
+        payloadBytes.position = 0;
+        var jsonStr:String = payloadBytes.readUTFBytes(payloadBytes.length);
+        var batch:Object = JSON.parse(jsonStr);
+        if (!batch) {
+            return;
+        }
+
+        endInput();
+        _player.clearFgLayer();
+        for (var qi:int = _next.length - 1; qi >= 0; qi--) {
+            if (_next[qi].isBatchPrompt) {
+                _next.splice(qi, 1);
             }
-            if (entry.maxHp > 0) {
-                pet.maxHp = entry.maxHp;
-            }
-            pet.hp = entry.hp > 0 ? entry.hp : 0;
-            var frame:FrameData = new FrameData;
-            if (pet.position > 0 && entry.changeHp !== 0) {
-                frame.event = new EventData();
-                frame.event.side = teamSide(entry.userId);
-                frame.event.delay = 250;
-                if (entry.changeHp < 0) {
-                    frame.event.type = EventData.HP_DECREASE;
-                    frame.event.change = -entry.changeHp;
-                } else {
-                    frame.event.type = EventData.HP_INCREASE;
-                    frame.event.change = entry.changeHp;
+        }
+        var frames:Array = batch.frames as Array;
+        if (frames) {
+            for (var i:int = 0; i < frames.length; i++) {
+                var cf:Object = frames[i];
+                if (!cf) {
+                    continue;
                 }
+                if (cf.patch) {
+                    applyArenaPatch(cf.patch);
+                }
+                var frame:FrameData = buildFrameFromCompact(cf);
+                pushNextFrame(frame);
             }
-            var labelText:String = entry.label && entry.label.length > 0 ? entry.label : (entry.changeHp < 0 ? "额外伤害" : "体力回复");
-            var deltaText:String = entry.changeHp < 0 ? String(entry.changeHp) : "+" + String(entry.changeHp);
-            var color:String = entry.changeHp < 0 ? "#ff6666" : "#66ff66";
-            var prefix:String = pet.position === 0 ? "(后备)" : "";
-            frame.logs = new Vector.<String>();
-            frame.logs.push("<font color='#ffffff'>[" + _arenaData.round + "]</font><font color='#00ffff'>" + prefix + pet.name + "</font><font color='#ffffff'>" + labelText + "</font><font color='" + color + "'>" + deltaText + "</font>");
-            frame.smooth = FrameData.SMOOTH_TRUE;
-            pushNextFrame(frame);
+        }
+
+        var nextDir:String = batch.next ? String(batch.next) : "";
+        if (nextDir === "operate") {
+            pushBatchPrompt(function ():void {
+                _operationCount = 0;
+                playCountDown();
+            });
+        } else if (nextDir === "forceSwitch") {
+            pushBatchPrompt(function ():void {
+                _operationCount = 0;
+                _player.showPetPanel();
+                playCountDown();
+            });
+        } else if (nextDir === "wait") {
+            pushBatchPrompt(function ():void {
+                _player.playFightWaiting();
+            });
         }
     }
 
-    internal function processor7102StateSync(param1:MessageEvent):void {
-        _hasServerStateSync = true;
-        var sync:StateSyncInfo = new StateSyncInfo(param1.message.getRawData());
-        if (sync.round > 0) {
-            _arenaData.round = sync.round;
+    private function applyArenaPatch(patch:Object):void {
+        if (patch.round !== undefined) {
+            _arenaData.round = int(patch.round);
         }
-        updateWeather(sync.weather);
-        for (var i:int = 0; i < sync.pets.length; i++) {
-            var petSync:PetStateSyncInfo = sync.pets[i];
-            var pet:PetData = findPetData(petSync.userId, petSync.catchTime);
-            if (!pet) {
+        if (patch.weatherCode !== undefined) {
+            var wc:int = int(patch.weatherCode);
+            _arenaData.weatherIcon = wc > 0 ? "internal://UI_WeatherIcon" + wc : "";
+        }
+        if (patch.weatherTips !== undefined) {
+            _arenaData.weatherTips = String(patch.weatherTips || "");
+        }
+        if (patch.left is Array) {
+            applyTeamPatch(_arenaData.left, FightSide.LEFT, patch.left as Array);
+        }
+        if (patch.right is Array) {
+            applyTeamPatch(_arenaData.right, FightSide.RIGHT, patch.right as Array);
+        }
+    }
+
+    private function applyTeamPatch(team:TeamData, side:int, petPatches:Array):void {
+        for (var i:int = 0; i < petPatches.length; i++) {
+            var pp:Object = petPatches[i];
+            if (!pp) {
                 continue;
             }
-            pet.position = petSync.position;
-            if (petSync.maxHp > 0) {
-                pet.maxHp = petSync.maxHp;
+            var pidVal:uint = uint(pp.pid);
+            var pet:PetData = null;
+            for (var j:int = 0; j < team.pets.length; j++) {
+                if (team.pets[j].pid === pidVal) {
+                    pet = team.pets[j];
+                    break;
+                }
             }
-            pet.hp = (petSync.alive && petSync.hp > 0) ? petSync.hp : 0;
-            var angerVal:int = petSync.anger;
-            if (angerVal < 0) {
-                angerVal = 0;
-            } else if (angerVal > 100) {
-                angerVal = 100;
+            if (!pet) {
+                pet = new PetData();
+                pet.pid = pidVal;
+                pet.maxAnger = 100;
+                pet.rate = 100;
+                pet.skills = new <SkillData>[];
+                pet.buffs = new <BuffData>[];
+                pet.items = new <ItemData>[];
+                pet.ext = new PetExtData();
+                team.pets.push(pet);
             }
-            pet.anger = angerVal;
-            pet.atk = petSync.changedAtk;
-            pet.def = petSync.changedDefence;
-            pet.spa = petSync.changedSpecialAtk;
-            pet.spd = petSync.changedSpecialDefence;
-            pet.spe = petSync.changedSpeed;
-            pet.buffs = fromBuff(petSync.buffInfoVec);
+            if (!pet.ext) {
+                pet.ext = new PetExtData();
+            }
+            if (pp.monsterId !== undefined) {
+                var mid:int = int(pp.monsterId);
+                pet.ext.monster = mid;
+                pet.petIcon = URLUtil.getPetIcon(mid);
+                pet.petSwf = URLUtil.getPetFightSwf(FightUIUtil.skinnedMonster(side, mid));
+                pet.petSound = URLUtil.getPetSound(mid);
+            }
+            if (pp.name !== undefined) {
+                pet.name = String(pp.name);
+            }
+            if (pp.level !== undefined) {
+                pet.level = int(pp.level);
+            }
+            if (pp.type1 !== undefined) {
+                var t1:int = int(pp.type1);
+                pet.typeIcon = "internal://UI_PetTypeIcon_" + t1;
+                pet.ext.typeId = t1;
+            }
+            if (pp.position !== undefined) {
+                pet.position = int(pp.position);
+                if (pet.position > 0) {
+                    pet.ext.showIcon = 1;
+                }
+            }
+            if (pp.alive !== undefined) {
+                pet.alive = int(pp.alive);
+            }
+            if (pp.hp !== undefined) {
+                pet.hp = int(pp.hp);
+            }
+            if (pp.maxHp !== undefined) {
+                pet.maxHp = int(pp.maxHp);
+            }
+            if (pp.anger !== undefined) {
+                pet.anger = int(pp.anger);
+            }
+            if (pp.pose !== undefined) {
+                pet.pose = pp.pose ? String(pp.pose) : null;
+            }
+            if (pp.rate !== undefined) {
+                pet.rate = int(pp.rate);
+            }
+            if (pp.stages is Array && (pp.stages as Array).length >= 5) {
+                var st:Array = pp.stages as Array;
+                pet.atk = int(st[0]);
+                pet.def = int(st[1]);
+                pet.spa = int(st[2]);
+                pet.spd = int(st[3]);
+                pet.spe = int(st[4]);
+            }
+            if (pp.buffs is Array) {
+                var buffArr:Array = pp.buffs as Array;
+                var nextBuffs:Vector.<BuffData> = new <BuffData>[];
+                for (var bi:int = 0; bi < buffArr.length; bi++) {
+                    var cb:Object = buffArr[bi];
+                    if (!cb) {
+                        continue;
+                    }
+                    var bd:BuffData = new BuffData();
+                    bd.id = int(cb.id);
+                    bd.name = String(cb.name || "");
+                    bd.count = int(cb.count);
+                    bd.tips = String(cb.tips || "");
+                    bd.icon = URLUtil.getSkillSideEffectIcon(uint(bd.id));
+                    nextBuffs.push(bd);
+                }
+                pet.buffs = nextBuffs;
+            }
+            if (pp.items is Array) {
+                var itemArr:Array = pp.items as Array;
+                var nextItems:Vector.<ItemData> = new <ItemData>[];
+                for (var ii:int = 0; ii < itemArr.length; ii++) {
+                    var ci:Object = itemArr[ii];
+                    if (!ci) {
+                        continue;
+                    }
+                    var itemData:ItemData = new ItemData();
+                    itemData.id = int(ci.id);
+                    itemData.name = String(ci.name || "");
+                    itemData.count = int(ci.count);
+                    itemData.tips = String(ci.tips || "");
+                    itemData.icon = resolveCompactBadgeIcon(String(ci.iconKind || ""), int(ci.iconArg));
+                    nextItems.push(itemData);
+                }
+                pet.items = nextItems;
+            }
+            if (pp.skills is Array) {
+                var skillArr:Array = pp.skills as Array;
+                var nextSkills:Vector.<SkillData> = new <SkillData>[];
+                for (var si:int = 0; si < skillArr.length; si++) {
+                    var cs:Object = skillArr[si];
+                    if (!cs) {
+                        continue;
+                    }
+                    var sd:SkillData = new SkillData();
+                    sd.id = int(cs.id);
+                    sd.name = String(cs.name || "");
+                    sd.power = int(cs.power);
+                    sd.anger = int(cs.anger);
+                    sd.category = String(cs.category || "");
+                    sd.typeIcon = "internal://UI_PetTypeIcon_" + int(cs.type1 || 1);
+                    sd.tips = String(cs.tips || "");
+                    sd.enable = Boolean(cs.enable);
+                    nextSkills.push(sd);
+                }
+                pet.skills = nextSkills;
+            }
         }
-        _arenaData.left.init();
-        _arenaData.right.init();
-        var frame:FrameData = new FrameData;
-        frame.smooth = FrameData.SMOOTH_TRUE;
-        pushNextFrame(frame);
+        team.init();
+    }
+
+    private static function resolveCompactBadgeIcon(iconKind:String, iconArg:int):String {
+        if (iconKind === "petType") {
+            return "internal://UI_PetTypeIcon_" + (iconArg > 0 ? iconArg : 1);
+        }
+        if (iconKind === "feature") {
+            return URLUtil.getFeatureIcon(uint(iconArg));
+        }
+        if (iconKind === "emblem") {
+            return URLUtil.getEmblemIcon(uint(iconArg));
+        }
+        if (iconKind === "item") {
+            return URLUtil.getPetRelateIcon(uint(iconArg));
+        }
+        return "";
+    }
+
+    private function buildFrameFromCompact(cf:Object):FrameData {
+        var frame:FrameData = new FrameData();
+        frame.smooth = cf.smooth ? int(cf.smooth) : FrameData.SMOOTH_TRUE;
+        frame.logsReset = Boolean(cf.logsReset);
+        if (cf.logs is Array && (cf.logs as Array).length > 0) {
+            var rawLogs:Array = cf.logs as Array;
+            frame.logs = new Vector.<String>();
+            for (var li:int = 0; li < rawLogs.length; li++) {
+                frame.logs.push(String(rawLogs[li]));
+            }
+        }
+        if (cf.angerPayment) {
+            frame.angerPayment = {
+                side: int(cf.angerPayment.side),
+                before: int(cf.angerPayment.before),
+                after: int(cf.angerPayment.after)
+            };
+        }
+        if (cf.hpChanges is Array && (cf.hpChanges as Array).length > 0) {
+            frame.hpChanges = cf.hpChanges as Array;
+        }
+        if (cf.change) {
+            frame.change = new ChangeData();
+            frame.change.left = int(cf.change.left || 0);
+            frame.change.right = int(cf.change.right || 0);
+        }
+        if (cf.event) {
+            frame.event = new EventData();
+            frame.event.type = int(cf.event.type);
+            frame.event.side = int(cf.event.side);
+            frame.event.change = int(cf.event.change);
+            frame.event.delay = int(cf.event.delay);
+        }
+        if (cf.end) {
+            frame.end = new EndData();
+            frame.end.winner = int(cf.end.winner);
+            frame.end.alert = int(cf.end.alert);
+        }
+        if (cf.move) {
+            var cm:Object = cf.move;
+            var side:int = int(cm.side || 1);
+            var dmgArr:Array = cm.damages is Array ? (cm.damages as Array) : [0];
+            if (disableMoveFrame) {
+                var totalDmg:int = 0;
+                for (var di:int = 0; di < dmgArr.length; di++) {
+                    totalDmg += int(dmgArr[di]);
+                }
+                frame.event = new EventData();
+                frame.event.type = EventData.HP_DECREASE;
+                frame.event.side = 3 - side;
+                frame.event.change = totalDmg;
+                frame.event.delay = 1000;
+            } else {
+                var actorTeam:TeamData = side === FightSide.LEFT ? _arenaData.left : _arenaData.right;
+                var defenderTeam:TeamData = side === FightSide.LEFT ? _arenaData.right : _arenaData.left;
+                var actorMonster:int = (actorTeam && actorTeam.master && actorTeam.master.ext) ? actorTeam.master.ext.monster : 0;
+                var skillId:int = int(cm.skillId || 0);
+
+                var mv:MoveData = new MoveData();
+                mv.side = side;
+                mv.skill = String(cm.skill || "");
+                mv.category = String(cm.category || "物理");
+                mv.critical = int(cm.critical || 0);
+                mv.miss = int(cm.miss || 0);
+                mv.rate = int(cm.rate || 100);
+                mv.soundUrl = "";
+                mv.effectUrl = "";
+                if (skillId > 0) {
+                    try {
+                        var skillInfo:SkillInfo = new SkillInfo(skillId);
+                        if (actorMonster > 0) {
+                            var petDef:* = PetConfig.getPetDefinition(actorMonster);
+                            if (petDef) {
+                                mv.soundUrl = new SkillSound(petDef.bunchId, skillInfo).getSoundUrl();
+                            }
+                        }
+                        var skillSetting:* = PetConfig.getPetSkillSettingDefinition(skillId);
+                        if (skillSetting && skillSetting.effectId) {
+                            mv.effectUrl = URLUtil.getSkillEffectSwf(skillSetting.effectId);
+                        }
+                    } catch (e:Error) {
+                    }
+                }
+                var hitFrames:Array = [0];
+                if (actorMonster > 0) {
+                    try {
+                        var resolvedHits:Array = FightUIUtil.hitArray(side, actorMonster, mv.category);
+                        if (resolvedHits && resolvedHits.length > 0) {
+                            hitFrames = resolvedHits;
+                        }
+                    } catch (e2:Error) {
+                    }
+                }
+                mv.hits = FightUIUtil.buildHitsFromDamages(hitFrames, dmgArr, mv.miss);
+                mv.hitTipIds = [];
+                if (defenderTeam && defenderTeam.master && defenderTeam.master.buffs) {
+                    for each (var defBuff:BuffData in defenderTeam.master.buffs) {
+                        if (BuffDisabledAnimation.BUFF_ID_LIST.indexOf(defBuff.id) !== -1) {
+                            mv.hitTipIds.push(defBuff.id);
+                        }
+                    }
+                }
+                frame.move = mv;
+            }
+        }
+        return frame;
     }
 
     internal function processorCmdError(param1:MessageEvent):void {
@@ -893,10 +1226,14 @@ public class FightUI extends Sprite {
         if (!frame) {
             frame = new FrameData;
         }
-        updateSkillEnable();
-        updatePetAlive();
+        if (!_useFrameProtocol) {
+            updateSkillEnable();
+            updatePetAlive();
+        }
         frame.data = ArenaData.clone(_arenaData);
-        setFramePoses(frame);
+        if (!_useFrameProtocol) {
+            setFramePoses(frame);
+        }
         updateItemTargets(frame.data.left);
         _next.push({frame: frame});
         playNext();
@@ -930,6 +1267,11 @@ public class FightUI extends Sprite {
         playNext();
     }
 
+    private function pushBatchPrompt(func:Function):void {
+        _next.push({func: func, isBatchPrompt: true});
+        playNext();
+    }
+
     private function playNext():void {
         if (_playing) {
             return;
@@ -939,6 +1281,10 @@ public class FightUI extends Sprite {
         }
         var next0:Object = _next.shift();
         if (next0.func) {
+            if (next0.isBatchPrompt && _next.length > 0) {
+                playNext();
+                return;
+            }
             next0.func();
             return;
         }
@@ -951,6 +1297,12 @@ public class FightUI extends Sprite {
 
     private function playFrame(frame:FrameData, cb:Function):void {
         var _frame:Object = JSON.parse(JSON.stringify(frame));
+        if (!_frame.logsReset) {
+            delete _frame.logsReset;
+        }
+        if (!_frame.hpChanges || _frame.hpChanges.length === 0) {
+            delete _frame.hpChanges;
+        }
         JsUtils.call("FightUI_playFrameJson", _frame);
         _player.playFrameJson(_frame, cb);
     }

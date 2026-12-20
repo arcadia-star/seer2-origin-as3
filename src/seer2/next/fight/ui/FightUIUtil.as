@@ -38,5 +38,43 @@ public class FightUIUtil {
         }
         return points;
     }
+
+    // 7101 帧协议给出精确每段伤害列表；单点直接保留分段，多点优先按段对齐或均分。
+    public static function buildHitsFromDamages(frames:Array, damages:Array, miss:int):Array {
+        var safeFrames:Array = (frames && frames.length > 0) ? frames : [0];
+        if (miss !== 0) {
+            return [{frame: safeFrames[0], damages: [0]}];
+        }
+        var list:Array = [];
+        if (damages && damages.length > 0) {
+            for (var i:int = 0; i < damages.length; i++) {
+                var d:int = int(damages[i]);
+                list.push(d > 0 ? d : 0);
+            }
+        } else {
+            list.push(0);
+        }
+        if (safeFrames.length === 1) {
+            return [{frame: safeFrames[0], damages: list}];
+        }
+        if (list.length === 1) {
+            return buildHits(safeFrames, int(list[0]), 1);
+        }
+        var points:Array = [];
+        var fLen:int = safeFrames.length;
+        for (i = 0; i < fLen; i++) {
+            points.push({frame: safeFrames[i], damages: []});
+        }
+        for (i = 0; i < list.length; i++) {
+            var bucket:int = i < fLen ? i : (fLen - 1);
+            points[bucket].damages.push(list[i]);
+        }
+        for (i = points.length - 1; i >= 0; i--) {
+            if (points[i].damages.length === 0) {
+                points.splice(i, 1);
+            }
+        }
+        return points.length > 0 ? points : [{frame: safeFrames[0], damages: list}];
+    }
 }
 }
