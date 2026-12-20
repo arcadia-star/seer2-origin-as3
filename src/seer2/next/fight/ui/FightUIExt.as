@@ -11,7 +11,6 @@ import com.taomee.seer2.app.config.info.PetDictionaryInfo;
 import com.taomee.seer2.app.config.item.EmblemItemDefinition;
 import com.taomee.seer2.app.config.pet.PetDefinition;
 import com.taomee.seer2.app.net.CommandSet;
-import com.taomee.seer2.app.net.Connection;
 import com.taomee.seer2.app.pet.data.PetInfo;
 import com.taomee.seer2.app.pet.data.PetInfoManager;
 import com.taomee.seer2.core.effects.SoundEffects;
@@ -39,7 +38,7 @@ public class FightUIExt extends Sprite {
         }
     }
 
-    public static function fish(_arenaData:ArenaData):void {
+    public static function fish(_arenaData:ArenaData, sendOperation:Function):void {
         var op:int = AutoFightPanel.instance().getOperation();
         if (op < 6) {
             skillOp(op);
@@ -58,7 +57,7 @@ public class FightUIExt extends Sprite {
         function skillOp(skillIndex:int):void {
             if (_arenaData.left.master.hp > 0) {
                 var skillId:int = _arenaData.left.master.skills[skillIndex].id;
-                Connection.send(CommandSet.FIGHT_USE_SKILL_1502, skillId);
+                sendOperation(CommandSet.FIGHT_USE_SKILL_1502, skillId);
                 return;
             }
             var pid:int = 0;
@@ -70,24 +69,24 @@ public class FightUIExt extends Sprite {
                 }
             }
             if (pid != 0) {
-                Connection.send(CommandSet.FIGHT_CHANGE_FIGHTER_1032, pid);
+                sendOperation(CommandSet.FIGHT_CHANGE_FIGHTER_1032, pid);
             }
         }
 
         function runOp():void {
-            Connection.send(CommandSet.FIGHT_ESCAPE_1509);
+            sendOperation(CommandSet.FIGHT_ESCAPE_1509);
         }
 
         function cure():void {
-            Connection.send(CommandSet.FIGHT_USE_MEDICINE_1048, _arenaData.left.master.pid, 200019, 1);
+            sendOperation(CommandSet.FIGHT_USE_MEDICINE_1048, _arenaData.left.master.pid, 200019, 1);
         }
 
         function capture():void {
-            Connection.send(CommandSet.FIGHT_CATCH_PET_1031, 200003);
+            sendOperation(CommandSet.FIGHT_CATCH_PET_1031, 200003);
         }
 
         function angerSupplement(param:uint):void {
-            Connection.send(CommandSet.FIGHT_USE_MEDICINE_1048, _arenaData.left.master.pid, 200000 + param, 1);
+            sendOperation(CommandSet.FIGHT_USE_MEDICINE_1048, _arenaData.left.master.pid, 200000 + param, 1);
         }
 
         function changeOp(petIndex:int):void {
@@ -95,9 +94,9 @@ public class FightUIExt extends Sprite {
             if (o.position != FightPostion.INACTIVE) {
                 skillOp(0);
             } else if (o.hp > 0) {
-                Connection.send(CommandSet.FIGHT_CHANGE_FIGHTER_1032, o.pid);
+                sendOperation(CommandSet.FIGHT_CHANGE_FIGHTER_1032, o.pid);
             } else if (o.hp == 0) {
-                Connection.send(CommandSet.FIGHT_USE_MEDICINE_1048, o.pid, 200064, 1);
+                sendOperation(CommandSet.FIGHT_USE_MEDICINE_1048, o.pid, 200064, 1);
             }
         }
     }

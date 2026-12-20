@@ -88,7 +88,8 @@ public class FightUI extends Sprite {
     private var _playing:Boolean = false;
     private var _processors:Vector.<Object> = new Vector.<Object>();
     private var _countDown:int;
-    private var _operation:Array;
+    private var _pendingCommand:Command;
+    private var _operationCount:int;
     private var _escapeUid:Array;
     private var _changePet:Array;
     private var _catchPid:uint
@@ -169,7 +170,6 @@ public class FightUI extends Sprite {
         Connection.addErrorHandler(CommandSet.FIGHT_USE_MEDICINE_1048, processorCmdError);
         Connection.addErrorHandler(CommandSet.FIGHT_USE_SKILL_1502, processorCmdError);
         Connection.addErrorHandler(CommandSet.FIGHT_ESCAPE_1509, processorCmdError);
-        _player.addEventListener(OperateEvent.OPERATE_END, onOperate);
         _player.addEventListener("sundries", onSundries);
         _player.addEventListener(ErrorEvent.ERROR, onResourceError);
         pushNextFrame(frame);
@@ -197,9 +197,9 @@ public class FightUI extends Sprite {
     }
 
     private function releasePlayer():void {
+        endInput();
         _next.length = 0;
         _player.removeEventListener(ErrorEvent.ERROR, onResourceError);
-        _player.removeEventListener(OperateEvent.OPERATE_END, onOperate);
         _player.removeEventListener("sundries", onSundries);
         while (_processors.length) {
             var object:Object = _processors.shift();
@@ -249,11 +249,12 @@ public class FightUI extends Sprite {
             }
             var skills:Vector.<SkillData> = _arenaData.left.master.skills;
             for (var i:int = 0; i < skills.length; i++) {
-//                if (skills[i].id === skill && skills[i].enable) {
                 if (skills[i].id === skill) {//怒气计算不准，这里先放开
-                    Connection.send(CommandSet.FIGHT_USE_SKILL_1502, skill);
+                    sendOperation(CommandSet.FIGHT_USE_SKILL_1502, skill);
+                    return;
                 }
             }
+            return;
         }
         var item:int = data.item;
         if (item > 0) {
@@ -265,8 +266,8 @@ public class FightUI extends Sprite {
                     return;
                 }
             }
-            _itemId = item;
-            Connection.send(CommandSet.FIGHT_USE_MEDICINE_1048, target, item, 1);
+            sendOperation(CommandSet.FIGHT_USE_MEDICINE_1048, target, item, 1);
+            return;
         }
         var pet:uint = data.pet;
         if (pet != 0) {
@@ -274,31 +275,31 @@ public class FightUI extends Sprite {
             if (pet0.hp <= 0 || pet0.position > 0) {
                 return;
             }
-            Connection.send(CommandSet.FIGHT_CHANGE_FIGHTER_1032, pet);
+            sendOperation(CommandSet.FIGHT_CHANGE_FIGHTER_1032, pet);
+            return;
         }
         var capsule:int = data.capsule;
         if (capsule > 0) {
-            if (capsule > 200003) {
-                var snapshot:int = _countDown;
-                AlertManager.showConfirm("FightUI解除了部分限制，无敌不一定能捕获", function ():void {
-                    if (snapshot === _countDown) {
-                        _itemId = capsule;
-                        Connection.send(CommandSet.FIGHT_CATCH_PET_1031, capsule);
-                    }
-                });
-                return;
+            var snapshot:int = _countDown;
+            function capture():void {
+                if (snapshot !== _countDown) return;
+                sendOperation(CommandSet.FIGHT_CATCH_PET_1031, capsule);
             }
-            _itemId = capsule;
-            Connection.send(CommandSet.FIGHT_CATCH_PET_1031, capsule);
+            if (capsule > 200003) {
+                AlertManager.showConfirm("FightUI解除了部分限制，无敌不一定能捕获", capture);
+            } else {
+                capture();
+            }
+            return;
         }
         var escape:int = data.escape;
         if (escape > 0) {
-            Connection.send(CommandSet.FIGHT_ESCAPE_1509);
+            sendOperation(CommandSet.FIGHT_ESCAPE_1509);
         }
     }
 
     internal function processor2FirstRoundStart(param1:MessageEvent):void {
-        _operation = [];
+        _operationCount = 0;
         _arenaData.round = 1;
         pushNextFrame();
         pushNextFunc(playCountDown);
@@ -404,7 +405,7 @@ public class FightUI extends Sprite {
             addPetAnger(_arenaData.right.master, 0);
         }
 
-        _operation = [];
+        _operationCount = 0;
         _arenaData.round = round;
         updateWeather(weather);
         var frame:FrameData = new FrameData;
@@ -698,12 +699,12 @@ public class FightUI extends Sprite {
     }
 
     internal function processor1031CmdCapsule(param1:MessageEvent):void {
+        if (!confirmOperation(param1)) return;
         if (_itemId > 0) {
             ItemManager.reduceItemQuantity(_itemId, 1);
             _itemId = 0;
             _arenaData.left.capsules = fromItem(PetItemType.CAPSULE);
         }
-        clearCountDown();
         var _loc2_:IDataInput = param1.message.getRawData();
         var success:uint = uint(_loc2_.readUnsignedInt());
         _catchPid = _loc2_.readUnsignedInt();
@@ -721,7 +722,7 @@ public class FightUI extends Sprite {
             _fitChangePending = false;
             return;
         }
-        clearCountDown();
+        if (!confirmOperation(param1)) return;
         nextPetOperate();
         if (!normal) {
             _changePet = [normal];
@@ -729,12 +730,12 @@ public class FightUI extends Sprite {
     }
 
     internal function processor1048CmdItem(param1:MessageEvent):void {
+        if (!confirmOperation(param1)) return;
         if (_itemId > 0) {
             ItemManager.reduceItemQuantity(_itemId, 1);
             _itemId = 0;
             _arenaData.left.items = fromItem(PetItemType.PHYSICAL_MEDICINE);
         }
-        clearCountDown();
         nextPetOperate();
     }
 
@@ -744,12 +745,13 @@ public class FightUI extends Sprite {
     }
 
     internal function processor1502CmdSkill(param1:MessageEvent):void {
-        clearCountDown();
+        if (!confirmOperation(param1)) return;
         // 1502只确认选招，不扣怒、不生成状态帧；数值由16号和3号提供。
         nextPetOperate();
     }
 
     internal function processor1507FightEnd(param1:MessageEvent):void {
+        endInput();
         _fightResult = new FightResultInfo(param1.message.getRawDataCopy());
         _fitActor = null;
         _fitResult = null;
@@ -796,7 +798,7 @@ public class FightUI extends Sprite {
     }
 
     internal function processor1509CmdEscape(param1:MessageEvent):void {
-        clearCountDown();
+        confirmOperation(param1);
     }
 
     internal function processor7101ExtraHp(param1:MessageEvent):void {
@@ -875,10 +877,16 @@ public class FightUI extends Sprite {
     }
 
     internal function processorCmdError(param1:MessageEvent):void {
-        if (param1.message.commandId === 1032) {
-            _fitChangePending = false;
-        }
         ServerMessager.addMessage(ErrorMap.findErrorMessage(param1.message.statusCode));
+        if (param1.message.commandId === 1032 && _fitChangePending) {
+            _fitChangePending = false;
+            return;
+        }
+        // 拒绝只撤销本次提交，原选招机会和剩余时间不变。
+        if (_pendingCommand && _pendingCommand.id === param1.message.commandId) {
+            _pendingCommand = null;
+            _itemId = 0;
+        }
     }
 
     private function pushNextFrame(frame:FrameData = null):void {
@@ -947,8 +955,19 @@ public class FightUI extends Sprite {
         _player.playFrameJson(_frame, cb);
     }
 
-    private function autoOperateFish():void {
-        FightUIExt.fish(_arenaData);
+    // 手动、托管和超时共用一次提交机会。合体换位是协议握手，不属于选招。
+    private function sendOperation(command:Command, ...args):void {
+        if (_pendingCommand) return;
+        _pendingCommand = command;
+        if (command === CommandSet.FIGHT_USE_MEDICINE_1048) _itemId = args[1];
+        if (command === CommandSet.FIGHT_CATCH_PET_1031) _itemId = args[0];
+        Connection.send.apply(null, [command].concat(args));
+    }
+
+    private function confirmOperation(event:MessageEvent):Boolean {
+        if (!_pendingCommand || _pendingCommand.id !== event.message.commandId) return false;
+        endInput();
+        return true;
     }
 
     private function autoOperate():void {
@@ -970,7 +989,7 @@ public class FightUI extends Sprite {
                     }
                 }
             }
-            Connection.send(CommandSet.FIGHT_USE_SKILL_1502, skill);
+            sendOperation(CommandSet.FIGHT_USE_SKILL_1502, skill);
         } else {
             var pid:uint = 0;
             var pets:Vector.<PetData> = _arenaData.left.pets;
@@ -981,55 +1000,50 @@ public class FightUI extends Sprite {
                 }
             }
             if (pid != 0) {
-                Connection.send(CommandSet.FIGHT_CHANGE_FIGHTER_1032, pid);
+                sendOperation(CommandSet.FIGHT_CHANGE_FIGHTER_1032, pid);
             } else {
-                Connection.send(CommandSet.FIGHT_USE_SKILL_1502, 0);
+                sendOperation(CommandSet.FIGHT_USE_SKILL_1502, 0);
             }
         }
     }
 
+    // 选招由战斗流程开启，播放完一个状态帧不等于可以再次出招。
     private function playCountDown():void {
-        _countDown++;
+        if (_fightResult) return;
+        _player.addEventListener(OperateEvent.OPERATE_END, onOperate);
         if (AutoFightPanel.isRunning) {
-            autoOperateFish();
+            FightUIExt.fish(_arenaData, sendOperation);
             return;
         }
         if (FightUIExt.isDeposit) {
             autoOperate();
             return;
         }
-        var snapshot:int = _countDown;
-        FightUIExt.callbackWhenDepositBtn = function ():void {
-            FightUIExt.callbackWhenDepositBtn = null;
-            if (snapshot === _countDown) {
-                autoOperate();
-            }
+        var snapshot:int = ++_countDown;
+        function chooseAutomatically():void {
+            if (snapshot !== _countDown) return;
+            autoOperate();
         }
-        _player.playCountDown(function ():void {
-            if (snapshot === _countDown) {
-                autoOperate();
-            }
-        });
+        FightUIExt.callbackWhenDepositBtn = chooseAutomatically;
+        _player.playCountDown(chooseAutomatically);
     }
 
-    private function clearCountDown():void {
+    private function endInput():void {
+        _player.removeEventListener(OperateEvent.OPERATE_END, onOperate);
+        _pendingCommand = null;
         _countDown++;
-        _player.clearFgLayer();
+        FightUIExt.callbackWhenDepositBtn = null;
+        _player.clearCountDown();
     }
 
     private function nextPetOperate():void {
-        _operation.push(1);
+        _operationCount++;
         var slave:PetData = _arenaData.left.slave;
-        if (_operation.length === 1 && slave) {
-//          if (slave.hp > 0) {
-            //还能嗑药回血
-            var uid:int = thisUid();
-            updatePosition(uid, slave.pid, 1);
+        if (_operationCount === 1 && slave) {
+            // 副宠倒下时仍可使用道具；等面板切到副宠再开放操作。
+            updatePosition(thisUid(), slave.pid, 1);
             pushNextFrame();
-            playCountDown();
-//          } else {
-//              Connection.send(CommandSet.FIGHT_USE_SKILL_1502, 0);
-//          }
+            pushNextFunc(playCountDown);
         }
     }
 
