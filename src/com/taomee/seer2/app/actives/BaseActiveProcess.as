@@ -3,6 +3,7 @@ import com.taomee.seer2.core.loader.ContentInfo;
 import com.taomee.seer2.core.loader.LoadType;
 import com.taomee.seer2.core.loader.QueueLoader;
 import com.taomee.seer2.core.map.ResourceLibrary;
+import com.taomee.seer2.core.utils.URLUtil;
 
 import flash.display.Loader;
 
@@ -20,13 +21,16 @@ public class BaseActiveProcess implements IActiveProcess {
     public function start():void {
     }
 
-    protected function loadResouse(param1:int, param2:Function):void {
-        var id:int = param1;
-        var onLoad:Function = param2;
-        QueueLoader.load("res/active/resource/" + id + ".swf", LoadType.DOMAIN, function (param1:ContentInfo):void {
-            _resLib = new ResourceLibrary(param1.content);
+    protected function loadResouse(id:int, onLoad:Function):Function {
+        var url:String = URLUtil.getRes("active/resource/" + id + ".swf");
+        var complete:Function = function (info:ContentInfo):void {
+            _resLib = new ResourceLibrary(info.content);
             onLoad();
-        });
+        };
+        QueueLoader.load(url, LoadType.DOMAIN, complete);
+        return function ():void {
+            QueueLoader.cancel(url, complete);
+        };
     }
 }
 }
