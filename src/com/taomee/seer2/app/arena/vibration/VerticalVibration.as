@@ -8,9 +8,9 @@ public class VerticalVibration {
 
     private var _target:DisplayObject;
 
-    private var _targetRecordX:int;
+    private var _targetRecordX:Number;
 
-    private var _targetRecordY:int;
+    private var _targetRecordY:Number;
 
     private var _vibrationPostionVec:Vector.<Point>;
 
@@ -35,15 +35,14 @@ public class VerticalVibration {
         this._vibrationPostionVec.push(new Point(1, 1));
     }
 
-    public function vibrate(param1:DisplayObject):void {
-        if (this._vibrationIndex != 0) {
-            return;
-        }
-        this._target = param1;
-        this._vibrationIndex = 0;
-        this._targetRecordX = this._target.x;
-        this._targetRecordY = this._target.y;
-        this._target.addEventListener(Event.ENTER_FRAME, this.onTargetEnterFrame);
+    public function vibrate(target:DisplayObject):void {
+        if (_target === target) return;
+        dispose();
+        _target = target;
+        _targetRecordX = target.x;
+        _targetRecordY = target.y;
+        target.addEventListener(Event.ENTER_FRAME, onTargetEnterFrame);
+        target.addEventListener(Event.REMOVED_FROM_STAGE, dispose);
     }
 
     private function onTargetEnterFrame(param1:Event):void {
@@ -56,14 +55,14 @@ public class VerticalVibration {
         }
     }
 
-    public function dispose():void {
-        if (this._target.hasEventListener(Event.ENTER_FRAME)) {
-            this._target.removeEventListener(Event.ENTER_FRAME, this.onTargetEnterFrame);
-            this._target.x = this._targetRecordX;
-            this._target.y = this._targetRecordY;
-        }
-        this._target = null;
-        this._vibrationIndex = 0;
+    public function dispose(event:Event = null):void {
+        if (!_target) return;
+        _target.removeEventListener(Event.ENTER_FRAME, onTargetEnterFrame);
+        _target.removeEventListener(Event.REMOVED_FROM_STAGE, dispose);
+        _target.x = _targetRecordX;
+        _target.y = _targetRecordY;
+        _target = null;
+        _vibrationIndex = 0;
     }
 }
 }
