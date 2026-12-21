@@ -17,7 +17,6 @@ public class FrameData {
     public var smooth:int;
     public var angerPayment:Object;
     public var hpChanges:Array;
-    public var logsReset:Boolean;
     public var logs:Vector.<String>;
 
     public static function from(obj:Object):FrameData {
@@ -32,7 +31,6 @@ public class FrameData {
         target.smooth = obj.smooth;
         target.angerPayment = cloneAngerPayment(obj.angerPayment);
         target.hpChanges = cloneHpChanges(obj.hpChanges);
-        target.logsReset = Boolean(obj.logsReset);
         target.logs = transString(obj.logs);
         return target;
     }
@@ -49,7 +47,6 @@ public class FrameData {
         target.smooth = obj.smooth;
         target.angerPayment = cloneAngerPayment(obj.angerPayment);
         target.hpChanges = cloneHpChanges(obj.hpChanges);
-        target.logsReset = obj.logsReset;
         target.logs = cloneString(obj.logs);
         return target;
     }

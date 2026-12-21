@@ -1151,7 +1151,6 @@ public class FightUI extends Sprite {
     private function buildFrameFromCompact(cf:Object):FrameData {
         var frame:FrameData = new FrameData();
         frame.smooth = cf.smooth ? int(cf.smooth) : FrameData.SMOOTH_TRUE;
-        frame.logsReset = Boolean(cf.logsReset);
         if (cf.logs is Array && (cf.logs as Array).length > 0) {
             var rawLogs:Array = cf.logs as Array;
             frame.logs = new Vector.<String>();
@@ -1344,9 +1343,6 @@ public class FightUI extends Sprite {
 
     private function playFrame(frame:FrameData, cb:Function):void {
         var _frame:Object = JSON.parse(JSON.stringify(frame));
-        if (!_frame.logsReset) {
-            delete _frame.logsReset;
-        }
         if (!_frame.hpChanges || _frame.hpChanges.length === 0) {
             delete _frame.hpChanges;
         }
