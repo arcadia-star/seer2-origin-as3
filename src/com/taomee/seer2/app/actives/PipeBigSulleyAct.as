@@ -19,9 +19,6 @@ import org.taomee.manager.EventManager;
 
 public class PipeBigSulleyAct extends BaseActiveProcess {
 
-    private static var _instance:PipeBigSulleyAct;
-
-
     private const BIRD_NUM_ID:uint = 203162;
 
     private const MINE_ID:uint = 262;
@@ -32,7 +29,9 @@ public class PipeBigSulleyAct extends BaseActiveProcess {
 
     private const MAX_NUM:uint = 3;
 
-    private var birdList:Vector.<MovieClip>;
+    private const birdList:Vector.<MovieClip> = new Vector.<MovieClip>();
+
+    private var cancelResourceLoad:Function;
 
     private var birdNest:MovieClip;
 
@@ -46,31 +45,27 @@ public class PipeBigSulleyAct extends BaseActiveProcess {
         super();
     }
 
-    public static function getInstance():PipeBigSulleyAct {
-        if (!_instance) {
-            _instance = new PipeBigSulleyAct();
-        }
-        return _instance;
-    }
-
     public function dispose():void {
         EventManager.removeEventListener("SHOW_BIRD", this.reqBirdNum);
-        var _loc1_:int = 0;
-        while (_loc1_ < this.MAX_NUM) {
-            this.birdList[_loc1_].removeEventListener(MouseEvent.CLICK, this.getReward);
-            _loc1_++;
+        if (this.cancelResourceLoad != null) {
+            this.cancelResourceLoad();
+            this.cancelResourceLoad = null;
         }
+        for each (var bird:MovieClip in this.birdList) {
+            bird.removeEventListener(MouseEvent.CLICK, this.getReward);
+        }
+        if (this.birdNest != null) {
+            this.birdNest.removeEventListener(MouseEvent.CLICK, this.showPanel);
+        }
+        this.front = null;
     }
 
     public function setup():void {
         this.front = SceneManager.active.mapModel.front;
-        EventManager.addEventListener("SHOW_BIRD", this.reqBirdNum);
-        this.loadResouse(this.RES_ID, this.getRes);
+        this.cancelResourceLoad = this.loadResouse(this.RES_ID, this.getRes);
     }
 
     private function getRes():void {
-        this.reqBirdNum();
-        this.birdList = new Vector.<MovieClip>();
         var _loc1_:int = 0;
         while (_loc1_ < this.MAX_NUM) {
             this.birdList.push(_resLib.getMovieClip("Bird"));
@@ -91,6 +86,8 @@ public class PipeBigSulleyAct extends BaseActiveProcess {
         this.birdNest.x = 267;
         this.birdNest.y = 206;
         this.front.addChild(this.birdNest);
+        EventManager.addEventListener("SHOW_BIRD", this.reqBirdNum);
+        this.reqBirdNum();
     }
 
     private function showPanel(param1:MouseEvent):void {
@@ -133,6 +130,7 @@ public class PipeBigSulleyAct extends BaseActiveProcess {
     }
 
     private function getBirdNum(param1:uint, param2:uint):void {
+        if (this.front == null) return;
         this.birdNum = param2;
         if (this.birdNum != 0) {
             this.birdNest.egg.visible = true;

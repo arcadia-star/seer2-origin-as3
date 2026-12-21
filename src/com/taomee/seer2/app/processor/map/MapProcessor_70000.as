@@ -27,6 +27,8 @@ public class MapProcessor_70000 extends MapProcessor {
 
     private const pointList:Vector.<Point> = Vector.<Point>([new Point(323, 365), new Point(384, 380), new Point(441, 398), new Point(499, 414), new Point(264, 391), new Point(324, 407), new Point(382, 424), new Point(446, 441), new Point(204, 420), new Point(264, 436), new Point(321, 453), new Point(381, 473), new Point(149, 447), new Point(208, 465), new Point(269, 484), new Point(330, 503)]);
 
+    private const _birdActivity:PipeBigSulleyAct = new PipeBigSulleyAct();
+
     private var _plantManager:PlantManager;
 
     private var _npc:Mobile;
@@ -48,7 +50,7 @@ public class MapProcessor_70000 extends MapProcessor {
         this._plantManager = new PlantManager(this.pointList);
         StatisticsManager.sendNovice(StatisticsManager.ui_interact_173);
         this.magicFlowerInit();
-        PipeBigSulleyAct.getInstance().setup();
+        this._birdActivity.setup();
     }
 
     private function magicFlowerInit():void {
@@ -97,7 +99,7 @@ public class MapProcessor_70000 extends MapProcessor {
         }
         this._plantManager = null;
         this.magicFlowerDispose();
-        PipeBigSulleyAct.getInstance().dispose();
+        this._birdActivity.dispose();
     }
 }
 }
