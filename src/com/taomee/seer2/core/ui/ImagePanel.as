@@ -126,12 +126,31 @@ public class ImagePanel {
             i++;
         }
         var _loc1_:SharedObject = SharedObjectManager.getUserSharedObject(SharedObjectManager.USER_SETTING);
-        // 服务端已切换为纯 7101 帧协议，强制使用 FightUI (fui = 2)
-        _loc1_.data["fui"] = 2;
-        FightUI.enable = true;
-        _fuiList[0].gotoAndStop(1);
-        _fuiList[1].gotoAndStop(1);
-        _fuiList[2].gotoAndStop(2);
+        //0是经典，1是现代，2是改服UI(墨佬的FUI)
+        //把1放前面，默认是1，即现代UI
+        if (_loc1_.data["fui"] == null || _loc1_.data["fui"] == 1) {
+            _loc1_.data["fui"] = 1;
+            FightUI.enable = false;
+            ArenaUIIsNew.isNewUI = true;
+            _fuiList[0].gotoAndStop(1);
+            _fuiList[1].gotoAndStop(2);
+            _fuiList[2].gotoAndStop(1);
+        }
+        else if (_loc1_.data["fui"] == 0) {
+            _loc1_.data["fui"] = 0;
+            FightUI.enable = false;
+            ArenaUIIsNew.isNewUI = false;
+            _fuiList[0].gotoAndStop(2);
+            _fuiList[1].gotoAndStop(1);
+            _fuiList[2].gotoAndStop(1);
+        }
+        else {
+            _loc1_.data["fui"] = 2;
+            FightUI.enable = true;
+            _fuiList[0].gotoAndStop(1);
+            _fuiList[1].gotoAndStop(1);
+            _fuiList[2].gotoAndStop(2);
+        }
     }
 
     private static function onFUIClick(param1:MouseEvent):void {
@@ -148,12 +167,28 @@ public class ImagePanel {
 
     private static function writeFUICookie(param1:int):void {
         var _loc2_:SharedObject = SharedObjectManager.getUserSharedObject(SharedObjectManager.USER_SETTING);
-        _loc2_.data["fui"] = 2;
+        _loc2_.data["fui"] = param1;
         SharedObjectManager.flush(_loc2_);
-        FightUI.enable = true;
-        _fuiList[0].gotoAndStop(1);
-        _fuiList[1].gotoAndStop(1);
-        _fuiList[2].gotoAndStop(2);
+        if (param1 == 1) {
+            FightUI.enable = false;
+            ArenaUIIsNew.isNewUI = true;
+            _fuiList[0].gotoAndStop(1);
+            _fuiList[1].gotoAndStop(2);
+            _fuiList[2].gotoAndStop(1);
+        }
+        else if (param1 == 0) {
+            FightUI.enable = false;
+            ArenaUIIsNew.isNewUI = false;
+            _fuiList[0].gotoAndStop(2);
+            _fuiList[1].gotoAndStop(1);
+            _fuiList[2].gotoAndStop(1);
+        }
+        else {
+            FightUI.enable = true;
+            _fuiList[0].gotoAndStop(1);
+            _fuiList[1].gotoAndStop(1);
+            _fuiList[2].gotoAndStop(2);
+        }
     }
 
     private static function initClearMode():void {

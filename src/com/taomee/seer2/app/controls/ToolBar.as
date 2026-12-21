@@ -283,9 +283,22 @@ public class ToolBar extends Sprite {
 
     private function readFUI():void {
         var _loc1_:SharedObject = SharedObjectManager.getUserSharedObject(SharedObjectManager.USER_SETTING);
-        // 服务端已切换为纯 7101 帧协议，默认强制启用 FightUI
-        _loc1_.data["fui"] = 2;
-        FightUI.enable = true;
+        //0是经典，1是现代，2是改服UI(墨佬的FUI)
+        //把1放前面，默认是1，即现代UI
+        if (_loc1_.data["fui"] == null || _loc1_.data["fui"] == 1) {
+            _loc1_.data["fui"] = 1;
+            FightUI.enable = false;
+            ArenaUIIsNew.isNewUI = true;
+        }
+        else if (_loc1_.data["fui"] == 0) {
+            _loc1_.data["fui"] = 0;
+            FightUI.enable = false;
+            ArenaUIIsNew.isNewUI = false;
+        }
+        else {
+            _loc1_.data["fui"] = 2;
+            FightUI.enable = true;
+        }
     }
 
     private function readClearMode():void {

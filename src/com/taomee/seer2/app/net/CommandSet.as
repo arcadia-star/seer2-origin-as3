@@ -707,6 +707,8 @@ public class CommandSet {
 
     public static const CLI_GET_MASCOT_BLOOD_AND_STATE_1566:Command = new Command(1566, "吉祥物的血量和吉祥物的状态");
 
+    public static const FIGHT_PROTOCOL_MODE_7100:Command = new Command(7100, "战斗协议模式通知");
+
     public static const FIGHT_FRAME_BATCH_NOTIFY_7101:Command = new Command(7101, "战斗帧协议批量推送");
 
 
