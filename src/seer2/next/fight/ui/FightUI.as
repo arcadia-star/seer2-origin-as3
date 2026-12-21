@@ -58,6 +58,7 @@ import com.taomee.seer2.core.utils.URLUtil;
 
 import flash.display.Sprite;
 import flash.events.ErrorEvent;
+import flash.events.Event;
 import flash.utils.ByteArray;
 import flash.utils.Endian;
 import flash.utils.IDataInput;
@@ -70,13 +71,59 @@ import seer2.next.fight.ui.event.OperateData;
 import seer2.next.utils.JsUtils;
 
 public class FightUI extends Sprite {
-    public static var enable:Boolean = true;
+    public static var enable:Boolean = false;
     public static var disableMoveFrame:Boolean = false;
     public static var clazz:Class;
     private static var _loadingClazz:Boolean = false;
     private static var _readyCallbacks:Vector.<Object> = new Vector.<Object>();
+    private static var _protocolListenerInited:Boolean = false;
+    private static var _nextFightFrameProtocol:Boolean = false;
+    private static var _sessionFrameProtocol:Boolean = false;
     {
         preloadClazz();
+        initProtocolListener();
+    }
+
+    /**
+     * 监听 7100 协议模式通知：
+     * mode == 1 表示本场战斗走 7101 帧协议（单场消费，不影响用户设置）；
+     * mode == 2 表示本次连接均走 7101 帧协议（断线自动重置）；
+     * mode == 0 表示恢复按用户原 UI 设置决定。
+     */
+    public static function initProtocolListener():void {
+        if (_protocolListenerInited) {
+            return;
+        }
+        try {
+            Connection.addCommandListener(CommandSet.FIGHT_PROTOCOL_MODE_7100, onFightProtocolMode7100);
+            Connection.addEventListener(Event.CLOSE, onProtocolSocketClose);
+            _protocolListenerInited = true;
+        } catch (e:Error) {
+        }
+    }
+
+    private static function onFightProtocolMode7100(param1:MessageEvent):void {
+        var raw:IDataInput = param1.message.getRawData();
+        var mode:uint = raw.bytesAvailable > 0 ? raw.readUnsignedByte() : 1;
+        if (mode === 1) {
+            _nextFightFrameProtocol = true;
+        } else if (mode === 2) {
+            _sessionFrameProtocol = true;
+        } else {
+            _nextFightFrameProtocol = false;
+            _sessionFrameProtocol = false;
+        }
+    }
+
+    private static function onProtocolSocketClose(param1:Event):void {
+        _nextFightFrameProtocol = false;
+        _sessionFrameProtocol = false;
+    }
+
+    public static function consumeServerFrameProtocol():Boolean {
+        var useFrame:Boolean = _nextFightFrameProtocol || _sessionFrameProtocol;
+        _nextFightFrameProtocol = false;
+        return useFrame;
     }
 
     private static function preloadClazz():void {

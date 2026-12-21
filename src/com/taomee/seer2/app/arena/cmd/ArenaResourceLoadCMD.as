@@ -38,6 +38,7 @@ public class ArenaResourceLoadCMD implements IArenaBaseCMD {
     }
 
     public function init():void {
+        FightUI.initProtocolListener();
         Connection.addCommandListener(CommandSet.FIGHT_LOAD_RES_1, this.onGetResourceInfo);
     }
 
@@ -92,18 +93,23 @@ public class ArenaResourceLoadCMD implements IArenaBaseCMD {
             }
         }
 
-        // 强制使用 FightUI（支持 7101 帧协议）；若 FramePlayer.swf 尚未预加载完成则先加载再初始化
-        FightUI.enable = true;
-        _init4FightUi();
-        var arenaSceneRef:ArenaScene = _arenaScene;
-        var arenaDataRef:ArenaDataInfo = _arenaData;
-        FightUI.ensureLoaded(function ():void {
-            var fightUI:FightUI = new FightUI();
-            LayerManager.root.addChildAt(fightUI, 1);
-            fightUI.init(arenaSceneRef, arenaDataRef);
-        }, function (reason:String):void {
-            AlertManager.showAutoCloseAlert(reason, 5, arenaSceneRef.exitFight);
-        });
+        // 服务端若通过 7100 通知本场使用 7101 帧协议，则自动启用 FightUI（不改写用户本地设置）；
+        // 原版服务器未下发 7100 时，完全遵循用户自己在设置里选择的经典/现代/改服 UI。
+        var useFrameProtocol:Boolean = FightUI.consumeServerFrameProtocol();
+        if (FightUI.enable || useFrameProtocol) {
+            _init4FightUi();
+            var arenaSceneRef:ArenaScene = _arenaScene;
+            var arenaDataRef:ArenaDataInfo = _arenaData;
+            FightUI.ensureLoaded(function ():void {
+                var fightUI:FightUI = new FightUI();
+                LayerManager.root.addChildAt(fightUI, 1);
+                fightUI.init(arenaSceneRef, arenaDataRef);
+            }, function (reason:String):void {
+                AlertManager.showAutoCloseAlert(reason, 5, arenaSceneRef.exitFight);
+            });
+        } else {
+            this._onGetInfoComplete();
+        }
         this.dispose();
     }
 
