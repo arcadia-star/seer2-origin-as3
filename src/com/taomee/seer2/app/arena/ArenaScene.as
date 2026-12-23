@@ -26,9 +26,8 @@ import com.taomee.seer2.core.scene.LayerManager;
 import com.taomee.seer2.core.scene.SceneManager;
 
 import flash.display.Sprite;
-import flash.events.Event;
 
-import seer2.next.fight.auto.AutoFightPanel;
+import seer2.next.fight.auto.AutoFightSession;
 
 public class ArenaScene extends BaseScene {
 
@@ -97,7 +96,7 @@ public class ArenaScene extends BaseScene {
             _loc1_ = PVPDoorSupport.getInstance().supportInfo.targetMapId;
         }
         SceneManager.changeScene(SceneManager.prevSceneType, _loc1_);
-        AutoFightPanel.FightOverEvent.dispatchEvent(new Event("fightOverEvent"));
+        AutoFightSession.arenaExited();
     }
 
     public function updateWeather(param1:uint):void {

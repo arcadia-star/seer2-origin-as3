@@ -14,6 +14,8 @@ import com.taomee.seer2.core.scene.LayerManager;
 
 import flash.utils.IDataInput;
 
+import seer2.next.fight.auto.AutoFightPanel;
+import seer2.next.fight.auto.ScriptBattleConsole;
 import seer2.next.fight.ui.FightUI;
 
 public class ArenaResourceLoadCMD implements IArenaBaseCMD {
@@ -96,7 +98,12 @@ public class ArenaResourceLoadCMD implements IArenaBaseCMD {
         // 服务端若通过 7100 通知本场使用 7101 帧协议，则自动启用 FightUI（不改写用户本地设置）；
         // 原版服务器未下发 7100 时，完全遵循用户自己在设置里选择的经典/现代/改服 UI。
         var useFrameProtocol:Boolean = FightUI.consumeServerFrameProtocol();
-        if (FightUI.enable || useFrameProtocol) {
+        if (AutoFightPanel.simpleView) {
+            _init4FightUi();
+            var console:ScriptBattleConsole = new ScriptBattleConsole(_arenaScene, _arenaData, useFrameProtocol);
+            LayerManager.root.addChildAt(console, 1);
+            console.start();
+        } else if (FightUI.enable || useFrameProtocol) {
             _init4FightUi();
             var arenaSceneRef:ArenaScene = _arenaScene;
             var arenaDataRef:ArenaDataInfo = _arenaData;

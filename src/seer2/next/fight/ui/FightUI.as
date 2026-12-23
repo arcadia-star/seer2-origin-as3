@@ -22,11 +22,11 @@ import com.taomee.seer2.app.arena.processor.Processor_15;
 import com.taomee.seer2.app.arena.processor.Processor_9;
 import com.taomee.seer2.app.arena.ui.toolbar.ItemPanel;
 import com.taomee.seer2.app.arena.util.AngerCorrecter;
-import com.taomee.seer2.app.arena.util.FighterActionType;
 import com.taomee.seer2.app.arena.util.FightEndReason;
 import com.taomee.seer2.app.arena.util.FightMode;
 import com.taomee.seer2.app.arena.util.FightSide;
 import com.taomee.seer2.app.arena.util.FightWeatherNameMap;
+import com.taomee.seer2.app.arena.util.FighterActionType;
 import com.taomee.seer2.app.config.FitConfig;
 import com.taomee.seer2.app.config.ItemConfig;
 import com.taomee.seer2.app.config.PetConfig;
@@ -65,9 +65,7 @@ import flash.utils.IDataInput;
 
 import seer2.next.entry.DynSwitch;
 import seer2.next.fight.auto.AutoFightPanel;
-
 import seer2.next.fight.ui.data.*;
-import seer2.next.fight.ui.event.OperateData;
 import seer2.next.utils.JsUtils;
 
 public class FightUI extends Sprite {
@@ -336,9 +334,7 @@ public class FightUI extends Sprite {
     internal function onOperate(event:Object):void {
         var data:Object = event.data;
         if (AutoFightPanel.isRunning) {
-            AlertManager.showConfirm("【鱼但】帮你战斗中，你要取消吗", function ():void {
-                AutoFightPanel.isRunning = false;
-            });
+            AlertManager.showConfirm("停止脚本并接手本局？", AutoFightPanel.instance().stopFight);
             return;
         }
         if (FightUIExt.isDeposit) {
@@ -965,7 +961,7 @@ public class FightUI extends Sprite {
             pushBatchPrompt(function ():void {
                 _operationCount = 0;
                 _player.showPetPanel();
-                playCountDown();
+                playCountDown(true);
             });
         } else if (nextDir === "wait") {
             pushBatchPrompt(function ():void {
@@ -1403,12 +1399,17 @@ public class FightUI extends Sprite {
     }
 
     // 选招由战斗流程开启，播放完一个状态帧不等于可以再次出招。
-    private function playCountDown():void {
+    private function playCountDown(forceSwitch:Boolean = false):void {
         if (_fightResult) return;
         _player.addEventListener(OperateEvent.OPERATE_END, onOperate);
         if (AutoFightPanel.isRunning) {
-            FightUIExt.fish(_arenaData, sendOperation);
-            return;
+            try {
+                FightUIExt.fish(_arenaData, sendOperation, forceSwitch);
+                return;
+            } catch (error:ArgumentError) {
+                AutoFightPanel.instance().session.finish(error.message);
+                AlertManager.showAlert(error.message + "，请手动操作");
+            }
         }
         if (FightUIExt.isDeposit) {
             autoOperate();

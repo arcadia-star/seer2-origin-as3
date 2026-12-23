@@ -1,26 +1,17 @@
 package seer2.next.fight.ui {
-import com.taomee.seer2.app.actor.UserInfoManager;
 import com.taomee.seer2.app.arena.data.ArenaDataInfo;
 import com.taomee.seer2.app.arena.data.FighterInfo;
-import com.taomee.seer2.app.arena.data.TeamInfo;
-import com.taomee.seer2.app.arena.resource.FightUIManager;
-import com.taomee.seer2.app.arena.util.FightPostion;
 import com.taomee.seer2.app.config.ItemConfig;
 import com.taomee.seer2.app.config.PetConfig;
 import com.taomee.seer2.app.config.info.PetDictionaryInfo;
 import com.taomee.seer2.app.config.item.EmblemItemDefinition;
 import com.taomee.seer2.app.config.pet.PetDefinition;
-import com.taomee.seer2.app.net.CommandSet;
 import com.taomee.seer2.app.pet.data.PetInfo;
 import com.taomee.seer2.app.pet.data.PetInfoManager;
-import com.taomee.seer2.core.effects.SoundEffects;
-import com.taomee.seer2.core.utils.URLUtil;
 
-import flash.display.MovieClip;
 import flash.display.Sprite;
-import flash.events.MouseEvent;
 
-import seer2.next.fight.auto.AutoFightPanel;
+import seer2.next.fight.auto.ScriptAction;
 import seer2.next.fight.ui.data.ArenaData;
 import seer2.next.fight.ui.data.PetData;
 import seer2.next.fight.ui.data.PetExtData;
@@ -38,67 +29,8 @@ public class FightUIExt extends Sprite {
         }
     }
 
-    public static function fish(_arenaData:ArenaData, sendOperation:Function):void {
-        var op:int = AutoFightPanel.instance().getOperation();
-        if (op < 6) {
-            skillOp(op);
-        } else if (op == 6) {
-            runOp();
-        } else if (op == 7) {
-            cure();
-        } else if (op == 8) {
-            capture();
-        } else if (op > 20 && op < 30) {
-            angerSupplement(op);
-        } else if (op > 10 && op < 20) {
-            changeOp(op);
-        }
-
-        function skillOp(skillIndex:int):void {
-            if (_arenaData.left.master.hp > 0) {
-                var skillId:int = _arenaData.left.master.skills[skillIndex].id;
-                sendOperation(CommandSet.FIGHT_USE_SKILL_1502, skillId);
-                return;
-            }
-            var pid:int = 0;
-            var pets:Vector.<PetData> = _arenaData.left.pets;
-            for (var j:int = 0; j < pets.length; j++) {
-                if (pets[j].hp > 0) {
-                    pid = pets[j].pid;
-                    break;
-                }
-            }
-            if (pid != 0) {
-                sendOperation(CommandSet.FIGHT_CHANGE_FIGHTER_1032, pid);
-            }
-        }
-
-        function runOp():void {
-            sendOperation(CommandSet.FIGHT_ESCAPE_1509);
-        }
-
-        function cure():void {
-            sendOperation(CommandSet.FIGHT_USE_MEDICINE_1048, _arenaData.left.master.pid, 200019, 1);
-        }
-
-        function capture():void {
-            sendOperation(CommandSet.FIGHT_CATCH_PET_1031, 200003);
-        }
-
-        function angerSupplement(param:uint):void {
-            sendOperation(CommandSet.FIGHT_USE_MEDICINE_1048, _arenaData.left.master.pid, 200000 + param, 1);
-        }
-
-        function changeOp(petIndex:int):void {
-            var o:PetData = _arenaData.left.pets[petIndex - 11];
-            if (o.position != FightPostion.INACTIVE) {
-                skillOp(0);
-            } else if (o.hp > 0) {
-                sendOperation(CommandSet.FIGHT_CHANGE_FIGHTER_1032, o.pid);
-            } else if (o.hp == 0) {
-                sendOperation(CommandSet.FIGHT_USE_MEDICINE_1048, o.pid, 200064, 1);
-            }
-        }
+    public static function fish(arena:ArenaData, send:Function, forceSwitch:Boolean = false):void {
+        ScriptAction.send(ScriptAction.choose(arena.left.master, arena.left.pets, forceSwitch), send);
     }
 
     public static function append(arenaData:ArenaData, _rawArenaData:ArenaDataInfo):void {
