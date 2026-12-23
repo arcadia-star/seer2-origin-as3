@@ -27,6 +27,7 @@ import flash.display.Sprite;
 import flash.events.Event;
 
 import seer2.next.fight.auto.AutoFightPanel;
+import seer2.next.fight.auto.ScriptAction;
 
 public class ArenaUIController implements IArenaUIController {
 
@@ -180,7 +181,17 @@ public class ArenaUIController implements IArenaUIController {
             activeControlSkillPanel(fighter);
             updateStatusPanelInfo();
             if (AutoFightPanel.isRunning) {
-                _controlPanel.automate2();
+                var action:OperateEvent;
+                try {
+                    action = ScriptAction.forFighter(fighter.fighterInfo, getLeftTeam());
+                } catch (error:ArgumentError) {
+                    AutoFightPanel.instance().session.finish(error.message);
+                    AlertManager.showAlert(error.message + "，请手动操作");
+                    ArenaAnimationManager.showCountDown(_scene.fightMode, _controlPanel);
+                    return;
+                }
+                _controlPanel.deactive();
+                onOperateEnd(action);
             } else if (ArenaUIIsNew.isDeposit == false) {
                 ArenaAnimationManager.showCountDown(_scene.fightMode, _controlPanel);
             } else {

@@ -438,7 +438,6 @@ public class FightController implements IFightController {
             showPetGainEmblemMessage(_resultInfo.gainedEmblemPetId, _resultInfo.gainedEmblemId);
         }
         _scene.exitFight();
-        AutoFightPanel.FightOverEvent.dispatchEvent(new Event("fightOverEvent"));
         if (FightManager.hasEventListener(FightStartEvent.FIGHT_OVER)) {
             SceneManager.addEventListener(SceneEvent.SWITCH_COMPLETE, onSwitchEvent);
         }

@@ -7,7 +7,6 @@ import flash.text.Font;
         mimeType="application/x-font",
         fontWeight="normal",
         fontStyle="normal",
-        unicodeRange="U+0020-007E,U+2014-2014,U+2018-2019,U+201C-201D,U+2026-2026,U+2030-2030,U+20AC-20AC",
         advancedAntiAliasing="true",
         embedAsCFF="false")]
 public dynamic class HuakangZhongyiFont extends Font {

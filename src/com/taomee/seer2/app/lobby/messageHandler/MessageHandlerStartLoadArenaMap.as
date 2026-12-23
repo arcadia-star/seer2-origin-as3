@@ -12,6 +12,8 @@ import com.taomee.seer2.core.scene.SceneType;
 
 import flash.display.StageQuality;
 
+import seer2.next.fight.auto.AutoFightSession;
+
 public class MessageHandlerStartLoadArenaMap implements IMessageHandler {
 
 
@@ -28,6 +30,7 @@ public class MessageHandlerStartLoadArenaMap implements IMessageHandler {
 
     public function onMessage(param1:MessageEvent):void {
         if (this._isStartFight == false) {
+            AutoFightSession.arenaStarted();
             AlertManager.closeAllPopUp();
             DialogPanel.hide();
             NpcDialog.hide();

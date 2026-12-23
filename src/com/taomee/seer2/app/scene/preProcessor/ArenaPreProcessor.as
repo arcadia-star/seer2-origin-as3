@@ -7,6 +7,8 @@ import com.taomee.seer2.core.scene.SwitchData;
 import com.taomee.seer2.core.scene.SwitchPreProcessor;
 import com.taomee.seer2.core.utils.URLUtil;
 
+import seer2.next.fight.auto.AutoFightPanel;
+
 public class ArenaPreProcessor extends SwitchPreProcessor {
 
 
@@ -17,7 +19,7 @@ public class ArenaPreProcessor extends SwitchPreProcessor {
     override public function process(param1:SwitchData, param2:Function):void {
         _data = param1;
         _callBack = param2;
-        if (!FightUIManager.initialized) {
+        if (!AutoFightPanel.simpleView && !FightUIManager.initialized) {
             UILoader.load(URLUtil.getUISwf("UI_Arena"), LoadType.DOMAIN, this.onFightUILoaded);
         } else {
             this.handlerCallBack();
