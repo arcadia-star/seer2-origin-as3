@@ -193,7 +193,7 @@ public class FightUI extends Sprite {
     private var _pendingCommand:Command;
     private var _operationCount:int;
     private var _escapeUid:Array;
-    private var _changePet:Array;
+    private var _selectAfterSwitch:Boolean;
     private var _catchPid:uint
     private var _itemId:uint;
     private var _fightRevenue:RevenueInfo;
@@ -545,8 +545,8 @@ public class FightUI extends Sprite {
             }
         }
         pushNextFrame(frame);
-        if (_changePet && _changePet.length) {
-            _changePet = null;
+        if (_selectAfterSwitch && thisTeam(result.userId)) {
+            _selectAfterSwitch = false;
             pushNextFunc(playCountDown);
         }
     }
@@ -824,9 +824,11 @@ public class FightUI extends Sprite {
         }
         if (!confirmOperation(param1)) return;
         nextPetOperate();
-        if (!_useFrameProtocol && !normal) {
-            _changePet = [normal];
-        }
+        if (_useFrameProtocol) return;
+
+        // 单打击破后主动换宠也返回 normal=1，但不消耗本回合的选招机会。
+        var afterDefeat:Boolean = !is2v2() && _arenaData.right.master.hp <= 0;
+        _selectAfterSwitch = normal === 0 || (normal === 1 && afterDefeat);
     }
 
     internal function processor1048CmdItem(param1:MessageEvent):void {
