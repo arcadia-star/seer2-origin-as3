@@ -24,6 +24,11 @@ public class FightChangeController {
         this.getController().changeFighter(param1, param2, param3, param4);
     }
 
+    internal function get isLeftMorphPending():Boolean {
+        var single:SingleModeChange = this._controller as SingleModeChange;
+        return single != null && single.isMorphPending;
+    }
+
     public function checkRightFighterChanged():void {
         this.getController().checkRightFighterChanged();
     }

@@ -46,7 +46,7 @@ public class FightController implements IFightController {
 
     public static var isLeftPetDead:Boolean;
 
-    private static var metamorphosis:Boolean;
+    private var metamorphosis:Boolean;
 
     private var angerCorrecter:AngerCorrecter;
 
@@ -77,6 +77,7 @@ public class FightController implements IFightController {
         FightController.isChangeSuccess = 0;
         FightController.isRightPetDead = false;
         FightController.isLeftPetDead = false;
+        Processor_19.isChangeIng = false;
         this._fightChangeController = new FightChangeController(this._scene);
         this.changeFighterState(FightState.PRESENTATION);
         if (this._turnResultParser == null) {
@@ -365,6 +366,11 @@ public class FightController implements IFightController {
     }
 
     private function startNextTurn():void {
+        if (this._fightChangeController.isLeftMorphPending) {
+            // 动画结束后的 parseTurnResult 会继续，此时在场的还是原形态。
+            metamorphosis = true;
+            return;
+        }
         ArenaAnimationManager.hideWaiting();
         this._fightChangeController.checkRightFighterChanged();
         this.angerAndTurnCorrect();
