@@ -1,13 +1,16 @@
 package seer2.next.fight.auto {
+import com.taomee.seer2.core.cookie.SharedObjectManager;
 import com.taomee.seer2.core.utils.EmbedFonts;
 
 import flash.display.GradientType;
 import flash.display.SimpleButton;
 import flash.display.Sprite;
+import flash.events.Event;
 import flash.events.EventDispatcher;
 import flash.events.MouseEvent;
 import flash.filters.GlowFilter;
 import flash.geom.Matrix;
+import flash.net.SharedObject;
 import flash.text.TextField;
 import flash.text.TextFieldType;
 import flash.text.TextFormat;
@@ -133,6 +136,8 @@ public class AutoFightPanel extends Sprite {
         sequence = input(12, 101, 242, "出招脚本", "");
         mode = button(fields, 12, 160, 118, "", toggleMode);
         cure = button(fields, 136, 160, 118, "", toggleHeal);
+        preferences = SharedObjectManager.getUserSharedObject("autoFightPanel");
+        restorePreferences();
         updateOptions();
         start = button(this, 12, 204, 118, "开始对战", function (e:MouseEvent):void {
             startFight();
@@ -153,6 +158,7 @@ public class AutoFightPanel extends Sprite {
     }
 
     private var run:AutoFightSession;
+    private var preferences:SharedObject;
     private var times:TextField;
     private var interval:TextField;
     private var status:TextField;
@@ -179,19 +185,23 @@ public class AutoFightPanel extends Sprite {
     public function setCommand(cmd:int, id:int):void {
         commandId.text = String(cmd);
         paramId.text = String(id);
+        savePreferences();
     }
 
     public function setTodoList(input:String):void {
         sequence.text = input;
+        savePreferences();
     }
 
     public function setCompactMode(value:Boolean):void {
         compact = value;
         updateOptions();
+        savePreferences();
     }
 
     public function setFightCount(count:uint):void {
         times.text = count ? String(count) : "";
+        savePreferences();
     }
 
     public function setOutputFunc(func:Function):void {
@@ -222,8 +232,36 @@ public class AutoFightPanel extends Sprite {
         field.backgroundColor = 0x071D32;
         field.border = true;
         field.borderColor = 0x267491;
+        field.addEventListener(Event.CHANGE, savePreferences);
         fields.addChild(field);
         return field;
+    }
+
+    private function restorePreferences():void {
+        var saved:Object = preferences.data.settings;
+        if (!saved) return;
+        commandId.text = saved.commandId;
+        paramId.text = saved.paramId;
+        times.text = saved.times;
+        interval.text = saved.interval;
+        sequence.text = saved.sequence;
+        compact = saved.compact;
+        heal = saved.heal;
+        isYanshu = saved.unlimited;
+    }
+
+    private function savePreferences(event:Event = null):void {
+        preferences.data.settings = {
+            commandId: commandId.text,
+            paramId: paramId.text,
+            times: times.text,
+            interval: interval.text,
+            sequence: sequence.text,
+            compact: compact,
+            heal: heal,
+            unlimited: isYanshu
+        };
+        SharedObjectManager.flush(preferences);
     }
 
     private function updateOptions():void {
@@ -261,11 +299,13 @@ public class AutoFightPanel extends Sprite {
     private function toggleHeal(event:MouseEvent):void {
         heal = !heal;
         updateOptions();
+        savePreferences();
     }
 
     private function toggleUnlimited(event:MouseEvent):void {
         isYanshu = !isYanshu;
         updateOptions();
+        savePreferences();
         status.text = isYanshu ? "无限对战已开启 · 沿用上局记录，挑战次数以活动为准" : "无限对战已关闭 · 每局更新战斗记录";
     }
 
