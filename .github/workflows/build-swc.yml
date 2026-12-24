@@ -49,87 +49,13 @@ jobs:
       # 上传改服（适配 FileBrowser Quantum API）
       - name: Upload to FileBrowser Quantum
         if: github.repository == 'arcadia-star/seer2-origin-as3'
-        env:
-          FB_URL: ${{ secrets.FB_URL }}
-          FB_USERNAME: ${{ secrets.FB_USERNAME }}
-          FB_PASSWORD: ${{ secrets.FB_PASSWORD }}
-          FB_TOKEN: ${{ secrets.FB_TOKEN }}
-          FB_SOURCE: ${{ vars.FB_SOURCE || secrets.FB_SOURCE }}
-        shell: python
-        run: |
-          import json
-          import os
-          import sys
-          import urllib.error
-          import urllib.parse
-          import urllib.request
-
-          base = os.environ["FB_URL"].strip().rstrip("/")
-          token = os.environ.get("FB_TOKEN", "").strip()
-          local_file = "out/Seer2CoreDLL.swf"
-          remote_path = "/dll/Seer2CoreDLL.swf"
-
-          def request(method, url, headers=None, data=None):
-              req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
-              try:
-                  with urllib.request.urlopen(req, timeout=60) as resp:
-                      return resp.status, resp.read()
-              except urllib.error.HTTPError as err:
-                  body = err.read().decode("utf-8", errors="replace")
-                  print(f"HTTP {err.code} {method} {url}: {body}", file=sys.stderr)
-                  raise
-
-          if not token:
-              username = urllib.parse.quote(os.environ["FB_USERNAME"].strip(), safe="")
-              password = urllib.parse.quote(os.environ["FB_PASSWORD"].strip(), safe="")
-              login_url = f"{base}/api/auth/login?username={username}"
-              _, body = request("POST", login_url, headers={"X-Password": password}, data=b"")
-              token = body.decode("utf-8").strip().strip('"')
-              if not token:
-                  raise RuntimeError("Empty token returned from /api/auth/login")
-
-          auth_headers = {"Authorization": f"Bearer {token}"}
-
-          source = os.environ.get("FB_SOURCE", "").strip()
-          if not source:
-              user_data = None
-              for query in ("username=self", "id=self"):
-                  try:
-                      _, body = request("GET", f"{base}/api/users?{query}", headers=auth_headers)
-                      user_data = json.loads(body.decode("utf-8"))
-                      break
-                  except urllib.error.HTTPError as err:
-                      if err.code != 400:
-                          raise
-              scopes = (user_data or {}).get("scopes") or []
-              if not scopes or not scopes[0].get("name"):
-                  raise RuntimeError(
-                      "Unable to auto-detect FileBrowser Quantum source from /api/users; "
-                      "please set repository variable FB_SOURCE."
-                  )
-              source = scopes[0]["name"]
-              print(f"Auto-detected FileBrowser Quantum source: {source}")
-
-          with open(local_file, "rb") as f:
-              payload = f.read()
-          if len(payload) < 1024 * 1024:
-              raise RuntimeError(
-                  f"Refusing to upload suspiciously small {local_file}: {len(payload)} bytes"
-              )
-
-          upload_query = urllib.parse.urlencode({
-              "source": source,
-              "path": remote_path,
-              "override": "true",
-          })
-          upload_url = f"{base}/api/resources?{upload_query}"
-          status, _ = request(
-              "POST",
-              upload_url,
-              headers={
-                  **auth_headers,
-                  "Content-Type": "application/octet-stream",
-              },
-              data=payload,
-          )
-          print(f"Uploaded {local_file} ({len(payload)} bytes) -> [{source}]{remote_path} (HTTP {status})")
+        uses: arcadia-star/filebrowser-quantum-upload-action@v1
+        with:
+          url: ${{ secrets.FB_URL }}
+          username: ${{ secrets.FB_USERNAME }}
+          password: ${{ secrets.FB_PASSWORD }}
+          token: ${{ secrets.FB_TOKEN }}
+          source: ${{ vars.FB_SOURCE || secrets.FB_SOURCE }}
+          local-file: out/Seer2CoreDLL.swf
+          remote-path: /dll/Seer2CoreDLL.swf
+          min-bytes: 1048576
