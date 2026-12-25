@@ -4,6 +4,6 @@
 
 本库为核心 DLL AS3 工程，独立面板的 SWF 与反编译源码暂放在非构建目录，避免同包同名类冲突。此目录不是可直接编译的完整面板工程。
 
-待补齐：NewPetStoragePanel.swf、UI.swf、FightResultPanel.swf、Seer2CoreDLL.swf。DLL需对照对应版本源码进行最小变更，不用整份二进制覆盖核心源码。
+已恢复此前验收归档中的 FightResultPanel.swf 与 Seer2CoreDLL.swf（见 panels 下对应目录），同样需与群文件比对。待补齐：NewPetStoragePanel.swf、UI.swf。DLL需对照对应版本源码进行最小变更，不用整份二进制覆盖核心源码。
 
 未进行实服联调，不应据本暂存分支直接部署。
