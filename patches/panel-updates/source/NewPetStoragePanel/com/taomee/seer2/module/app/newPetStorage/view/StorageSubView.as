@@ -69,4 +69,3 @@ package com.taomee.seer2.module.app.newPetStorage.view
       }
    }
 }
-

@@ -576,4 +576,3 @@ package com.taomee.seer2.module.app.petStorage.data
       }
    }
 }
-
