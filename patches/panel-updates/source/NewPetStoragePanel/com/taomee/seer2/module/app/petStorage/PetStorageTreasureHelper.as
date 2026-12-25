@@ -9,48 +9,48 @@ package com.taomee.seer2.module.app.petStorage
    import com.taomee.seer2.core.net.MessageEvent;
    import com.taomee.seer2.module.app.petStorage.data.PetStorageDataService;
    import flash.utils.ByteArray;
-   
+
    public class PetStorageTreasureHelper
    {
-      
+
       public static const NONE:int = 0;
-      
+
       public static const PROGRESS:int = 1;
-      
+
       public static const FINISH:int = 2;
-      
+
       private static var _dataService:PetStorageDataService;
-      
+
       public function PetStorageTreasureHelper()
       {
          super();
       }
-      
+
       public static function reset(dataService:PetStorageDataService) : void
       {
          _dataService = dataService;
       }
-      
+
       public static function clear() : void
       {
          _dataService = null;
       }
-      
+
       public static function treasureStart(catchTime:uint) : void
       {
          syncPetStorageTreasure(catchTime,0);
       }
-      
+
       public static function treasureQuit(catchTime:uint) : void
       {
          syncPetStorageTreasure(catchTime,1);
       }
-      
+
       public static function treasureFinish(catchTime:uint) : void
       {
          syncPetStorageTreasure(catchTime,2);
       }
-      
+
       private static function syncPetStorageTreasure(catchTime:uint, type:int) : void
       {
          var data:LittleEndianByteArray = new LittleEndianByteArray();
@@ -60,7 +60,7 @@ package com.taomee.seer2.module.app.petStorage
          Connection.addErrorHandler(CommandSet.PET_STORAGE_TREASURE_1130,onPetStorageTreasureErr);
          Connection.send(CommandSet.PET_STORAGE_TREASURE_1130,data);
       }
-      
+
       private static function onPetStorageTreasure(evt:MessageEvent) : void
       {
          var data:ByteArray = null;
@@ -72,7 +72,7 @@ package com.taomee.seer2.module.app.petStorage
          var treasureTime:uint = data.readUnsignedInt();
          _dataService.updateTreasureTime(catchTime,treasureTime);
       }
-      
+
       private static function onPetStorageTreasureErr(evt:MessageEvent) : void
       {
          Connection.removeCommandListener(CommandSet.PET_STORAGE_TREASURE_1130,onPetStorageTreasure);
@@ -86,7 +86,7 @@ package com.taomee.seer2.module.app.petStorage
                AlertManager.showAlert("今天已经有4个精灵在寻宝了！");
          }
       }
-      
+
       public static function hasMeetPetTreasureLimit() : Boolean
       {
          var petInfo:PetInfo = null;
@@ -100,7 +100,7 @@ package com.taomee.seer2.module.app.petStorage
          }
          return count >= 4;
       }
-      
+
       public static function getTreasureStatus(info:PetInfo) : int
       {
          if(info.treasureTime > 0)
@@ -113,7 +113,7 @@ package com.taomee.seer2.module.app.petStorage
          }
          return 0;
       }
-      
+
       public static function getTreasureMinutes(info:PetInfo) : int
       {
          return (TimeManager.getServerTime() - info.treasureTime) / 60;

@@ -6,24 +6,24 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.events.MouseEvent;
-   
+
    public class StorageMainPanel extends StorageSubView
    {
-      
+
       private const SORT_CONFIG:* = {
          "sortByTime":0,
          "sortByLevel":2,
          "sortById":4
       };
-      
+
       private var _cellList:Array = [];
-      
+
       private var _currentPage:int = 0;
-      
+
       private var _petList:Vector.<PetInfo>;
-      
+
       private var _typeLimit:int = -1;
-      
+
       public function StorageMainPanel(ui:MovieClip)
       {
          super(ui);
@@ -33,7 +33,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
             resetList();
          });
       }
-      
+
       private function init() : void
       {
          var i:int;
@@ -82,7 +82,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
          });
          TooltipManager.addCommonTip(this._ui["tips"],"持有精灵数量达到800时就可能会触发吞精灵的bug 请注意控制精灵数量");
       }
-      
+
       private function onClick(e:MouseEvent) : void
       {
          var btnName:String = null;
@@ -161,7 +161,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
                this.resetList();
          }
       }
-      
+
       private function clearStarLimit() : void
       {
          var i:int = 0;
@@ -171,7 +171,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
             i++;
          }
       }
-      
+
       private function setStarLimit(limit:int) : void
       {
          var i:int;
@@ -197,7 +197,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
          this._currentPage = 0;
          this.resetList();
       }
-      
+
       private function resetList() : void
       {
          var sortTxt:Array;
@@ -234,7 +234,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
             }
          });
       }
-      
+
       private function setPage(page:int) : void
       {
          var i:int = 0;
@@ -270,7 +270,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
          this._currentPage = page;
          _ui["page"].text = this._currentPage + 1 + "/" + this.allPageNum;
       }
-      
+
       private function get allPageNum() : int
       {
          var result:int = Math.ceil(this._petList.length / 20);
@@ -280,7 +280,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
          }
          return result;
       }
-      
+
       override public function update() : void
       {
          this.resetList();

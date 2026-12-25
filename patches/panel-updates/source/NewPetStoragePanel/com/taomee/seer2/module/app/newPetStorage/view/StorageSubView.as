@@ -5,28 +5,28 @@ package com.taomee.seer2.module.app.newPetStorage.view
    import com.taomee.seer2.module.app.NewPetStoragePanel;
    import com.taomee.seer2.module.app.newPetStorage.data.StorageData;
    import flash.display.MovieClip;
-   
+
    public class StorageSubView
    {
-      
+
       protected var _ui:MovieClip;
-      
+
       private var _eventListenerMgr:EventListenerManager;
-      
+
       private var _subPanels:Array;
-      
+
       public function StorageSubView(ui:MovieClip)
       {
          super();
          this._ui = ui;
       }
-      
+
       public function get moduleData() : StorageData
       {
          var storageModule:NewPetStoragePanel = ModuleManager.getModule("NewPetStoragePanel").module as NewPetStoragePanel;
          return storageModule.moduleData;
       }
-      
+
       protected function get eventListenerMgr() : EventListenerManager
       {
          if(this._eventListenerMgr == null)
@@ -35,7 +35,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
          }
          return this._eventListenerMgr;
       }
-      
+
       protected function addSubPanel(subPanel:StorageSubView) : void
       {
          if(this._subPanels == null)
@@ -44,11 +44,11 @@ package com.taomee.seer2.module.app.newPetStorage.view
          }
          this._subPanels.push(subPanel);
       }
-      
+
       public function update() : void
       {
       }
-      
+
       public function destory() : void
       {
          var i:int = 0;

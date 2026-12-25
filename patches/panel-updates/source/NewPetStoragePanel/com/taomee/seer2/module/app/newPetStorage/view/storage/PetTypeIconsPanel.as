@@ -8,18 +8,18 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
    import flash.display.InteractiveObject;
    import flash.display.MovieClip;
    import flash.events.MouseEvent;
-   
+
    public class PetTypeIconsPanel extends StorageSubView
    {
-      
+
       private const MAX_NUM:int = 21;
-      
+
       public function PetTypeIconsPanel(ui:MovieClip)
       {
          super(ui);
          this.init();
       }
-      
+
       private function init() : void
       {
          var i:int = 0;
@@ -38,7 +38,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
             i++;
          }
       }
-      
+
       private function addEvent(icon:DisplayObject, type:int) : void
       {
          TooltipManager.addCommonTip(icon as InteractiveObject,PetTypeNameMap.getTypeName(type));
@@ -49,7 +49,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
             moduleData.emit("query");
          });
       }
-      
+
       override public function destory() : void
       {
          var i:int = 0;

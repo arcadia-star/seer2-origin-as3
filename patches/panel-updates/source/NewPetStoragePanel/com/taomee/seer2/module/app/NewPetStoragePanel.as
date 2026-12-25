@@ -9,29 +9,29 @@ package com.taomee.seer2.module.app
    import com.taomee.seer2.module.app.newPetStorage.view.bagList.BagPets;
    import com.taomee.seer2.module.app.newPetStorage.view.storage.StorageMainPanel;
    import flash.events.MouseEvent;
-   
+
    [SWF(width="500",height="375",backgroundColor="#ffffff",frameRate="24")]
    public class NewPetStoragePanel extends Module
    {
-      
+
       private var _moduleData:StorageData;
-      
+
       private var _subPanels:Array = [];
-      
+
       public function NewPetStoragePanel()
       {
          super();
          this._lifecycleType = "global";
          this._moduleData = new StorageData();
       }
-      
+
       override public function setup() : void
       {
          this.setMainUI(new NewPetStorageUI());
          this.initSet();
          this.initEvent();
       }
-      
+
       private function initSet() : void
       {
          this._subPanels.push(new BagPets(this._mainUI["bagPets"]));
@@ -39,13 +39,13 @@ package com.taomee.seer2.module.app
          this._subPanels.push(new StorageMainPanel(this._mainUI["storage"]));
          this._moduleData.setData("focus_pet",PetInfoManager.getFirstPetInfo());
       }
-      
+
       private function initEvent() : void
       {
          this._mainUI["petBagBtn"].addEventListener("click",this.onPanelClick);
          this._mainUI["oldPetStorageBtn"].addEventListener("click",this.onPanelClick);
       }
-      
+
       private function onPanelClick(e:MouseEvent) : void
       {
          switch(e.target.name)
@@ -60,18 +60,18 @@ package com.taomee.seer2.module.app
                ModuleManager.showAppModule("PetStoragePanel");
          }
       }
-      
+
       public function get moduleData() : StorageData
       {
          return this._moduleData;
       }
-      
+
       override public function dispose() : void
       {
          this._moduleData.destory();
          super.dispose();
       }
-      
+
       override public function show() : void
       {
          var i:int = 0;
@@ -84,7 +84,7 @@ package com.taomee.seer2.module.app
             i++;
          }
       }
-      
+
       override public function hide() : void
       {
          super.hide();

@@ -5,16 +5,16 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
    import com.taomee.seer2.core.utils.URLUtil;
    import com.taomee.seer2.module.app.newPetStorage.view.StorageSubView;
    import flash.display.MovieClip;
-   
+
    public class PetCell extends StorageSubView
    {
-      
+
       private var _index:int;
-      
+
       private var _petInfo:PetInfo;
-      
+
       private var _icon:IconDisplayer;
-      
+
       public function PetCell(ui:MovieClip, index:int)
       {
          this._index = index;
@@ -26,7 +26,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
             moduleData.setData("focus_pet",_petInfo);
          });
       }
-      
+
       public function setPetInfo(petInfo:PetInfo) : void
       {
          this._petInfo = petInfo;
@@ -50,7 +50,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.storage
          _ui["star"].visible = false;
          _ui.addChild(_ui["star"]);
       }
-      
+
       override public function destory() : void
       {
          if(this._icon != null)

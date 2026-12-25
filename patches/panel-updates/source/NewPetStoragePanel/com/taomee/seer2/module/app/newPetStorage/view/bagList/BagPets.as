@@ -4,24 +4,24 @@ package com.taomee.seer2.module.app.newPetStorage.view.bagList
    import com.taomee.seer2.app.pet.data.PetInfoManager;
    import com.taomee.seer2.module.app.newPetStorage.view.StorageSubView;
    import flash.display.MovieClip;
-   
+
    public class BagPets extends StorageSubView
    {
-      
+
       private var _cellList:Array = [];
-      
+
       public function BagPets(ui:MovieClip)
       {
          super(ui);
          this.initCellList();
          this.moduleData.listenTo("pet_change_position",this.onPetChangePosition);
       }
-      
+
       override public function update() : void
       {
          this.onPetChangePosition();
       }
-      
+
       private function initCellList() : void
       {
          var i:int = 0;
@@ -34,7 +34,7 @@ package com.taomee.seer2.module.app.newPetStorage.view.bagList
             i++;
          }
       }
-      
+
       private function onPetChangePosition() : void
       {
          var i:int = 0;

@@ -41,6 +41,12 @@ public class AlertManager {
     }
 
     public static function showPopUp(param1:uint, param2:AlertInitInfo = null, param3:Boolean = true, param4:Boolean = true):void {
+        if (param2 != null && (param1 == AlertType.ITEMGAINEDALERT || param1 == AlertType.COINSGAINEDALERT || param1 == AlertType.SPEICALITEMALERT || param1 == AlertType.GET_PET_SPIRIT)) {
+            if (ServerMessager.addItemBanner(param1 == AlertType.COINSGAINEDALERT ? 1 : param2.referenceId, param2.quantity, param2.closeHandler, param2.message)) {
+                param2.closeHandler = null;
+                return;
+            }
+        }
         var _loc5_:AlertInfo;
         (_loc5_ = new AlertInfo()).alertType = param1;
         _loc5_.initInfo = param2;

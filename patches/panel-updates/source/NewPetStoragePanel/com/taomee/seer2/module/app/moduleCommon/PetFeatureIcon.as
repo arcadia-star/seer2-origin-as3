@@ -4,12 +4,12 @@ package com.taomee.seer2.module.app.moduleCommon
    import com.taomee.seer2.core.ui.toolTip.TooltipManager;
    import com.taomee.seer2.core.utils.URLUtil;
    import flash.display.Sprite;
-   
+
    public class PetFeatureIcon extends Sprite
    {
-      
+
       private var _featureIcon:IconDisplayer;
-      
+
       public function PetFeatureIcon()
       {
          super();
@@ -17,12 +17,12 @@ package com.taomee.seer2.module.app.moduleCommon
          scaleY = 0.9;
          scaleX = 0.9;
       }
-      
+
       private function initialize() : void
       {
          this.createChildren();
       }
-      
+
       private function createChildren() : void
       {
          this._featureIcon = new IconDisplayer();
@@ -30,7 +30,7 @@ package com.taomee.seer2.module.app.moduleCommon
          TooltipManager.addCommonTip(this._featureIcon,"");
          addChild(this._featureIcon);
       }
-      
+
       public function setFeature(id:int, tip:String) : void
       {
          if(id == 0)

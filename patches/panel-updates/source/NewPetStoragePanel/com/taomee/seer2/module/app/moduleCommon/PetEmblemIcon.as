@@ -6,30 +6,30 @@ package com.taomee.seer2.module.app.moduleCommon
    import com.taomee.seer2.core.ui.toolTip.TooltipManager;
    import com.taomee.seer2.core.utils.URLUtil;
    import flash.display.Sprite;
-   
+
    public class PetEmblemIcon extends Sprite
    {
-      
+
       private var _icon:IconDisplayer;
-      
+
       public function PetEmblemIcon()
       {
          super();
          this.initialize();
       }
-      
+
       private function initialize() : void
       {
          this.createChildren();
       }
-      
+
       private function createChildren() : void
       {
          this._icon = new IconDisplayer();
          TooltipManager.addCommonTip(this._icon,"");
          addChild(this._icon);
       }
-      
+
       public function set id(id:int) : void
       {
          var url:String = null;

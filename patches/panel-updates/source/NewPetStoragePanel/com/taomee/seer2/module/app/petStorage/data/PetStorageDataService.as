@@ -13,43 +13,43 @@ package com.taomee.seer2.module.app.petStorage.data
    import com.taomee.seer2.module.app.petStorage.event.PetStorageEvent;
    import flash.events.EventDispatcher;
    import flash.utils.ByteArray;
-   
+
    public class PetStorageDataService extends EventDispatcher
    {
-      
+
       private static const SET_FREE_FLAG:int = 1;
-      
+
       private static const PUT_TO_BAG_FLAG:int = 1;
-      
+
       private var _storageInfoVec:Vector.<PetInfo>;
-      
+
       private var _freeInfoVec:Vector.<PetInfo>;
-      
+
       private var _currentInfoVec:Vector.<PetInfo>;
-      
+
       private var _currentQuery:PetStorageQuery;
-      
+
       private var _currentCallBack:Function;
-      
+
       private var _includeBagPet:Boolean;
-      
+
       private var _customFilter:Function;
-      
+
       public function PetStorageDataService()
       {
          super();
       }
-      
+
       public function set includeBagPet(value:Boolean) : void
       {
          this._includeBagPet = value;
       }
-      
+
       public function setCustomFilter(func:Function) : void
       {
          this._customFilter = func;
       }
-      
+
       public function queryPetList(query:PetStorageQuery, callBack:Function) : void
       {
          this._currentQuery = query;
@@ -63,7 +63,7 @@ package com.taomee.seer2.module.app.petStorage.data
             this.queryFreePetList();
          }
       }
-      
+
       private function queryStoragePetList() : void
       {
          var i:int = 0;
@@ -86,7 +86,7 @@ package com.taomee.seer2.module.app.petStorage.data
             this.processQuery();
          }
       }
-      
+
       private function onGetStorageList(petInfos:Vector.<PetInfo>) : void
       {
          var i:* = 0;
@@ -99,7 +99,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          this.processQuery();
       }
-      
+
       private function queryFreePetList() : void
       {
          if(this._freeInfoVec == null)
@@ -112,7 +112,7 @@ package com.taomee.seer2.module.app.petStorage.data
             this.processQuery();
          }
       }
-      
+
       private function onGetFreeList(event:MessageEvent) : void
       {
          var i:int = 0;
@@ -133,7 +133,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          this.processQuery();
       }
-      
+
       private function processQuery() : void
       {
          if(this._currentQuery.dataType == 0)
@@ -148,7 +148,7 @@ package com.taomee.seer2.module.app.petStorage.data
          this.sortInfoVec();
          this.handlerCallBack();
       }
-      
+
       private function filterInfoVec() : void
       {
          switch(this._currentQuery.filterType)
@@ -169,7 +169,7 @@ package com.taomee.seer2.module.app.petStorage.data
                this.filterInfoVecByCustom();
          }
       }
-      
+
       private function filterInfoVecByCustom() : void
       {
          var i:int = 0;
@@ -184,7 +184,7 @@ package com.taomee.seer2.module.app.petStorage.data
             i--;
          }
       }
-      
+
       private function filterInfoVecByResourceId(resourceId:int) : void
       {
          var i:int = 0;
@@ -199,7 +199,7 @@ package com.taomee.seer2.module.app.petStorage.data
             i--;
          }
       }
-      
+
       private function filterInfoVecByPetName(petName:String) : void
       {
          var i:int = 0;
@@ -214,7 +214,7 @@ package com.taomee.seer2.module.app.petStorage.data
             i--;
          }
       }
-      
+
       private function filterInfoVecByPetType(petType:int) : void
       {
          var i:int = 0;
@@ -229,7 +229,7 @@ package com.taomee.seer2.module.app.petStorage.data
             i--;
          }
       }
-      
+
       private function filterInfoVecByPetRide() : void
       {
          var i:int = 0;
@@ -244,7 +244,7 @@ package com.taomee.seer2.module.app.petStorage.data
             i--;
          }
       }
-      
+
       private function sortInfoVec() : void
       {
          switch(this._currentQuery.sortType)
@@ -269,7 +269,7 @@ package com.taomee.seer2.module.app.petStorage.data
             this._currentInfoVec.reverse();
          }
       }
-      
+
       private function sortByCatchTime(a:PetInfo, b:PetInfo) : int
       {
          if(a.catchTime < b.catchTime)
@@ -282,7 +282,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return 0;
       }
-      
+
       private function sortByFreeTime(a:PetInfo, b:PetInfo) : int
       {
          if(a.freeTime < b.freeTime)
@@ -295,7 +295,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return 0;
       }
-      
+
       private function sortByPetLevel(a:PetInfo, b:PetInfo) : int
       {
          if(a.level > b.level)
@@ -308,7 +308,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return 0;
       }
-      
+
       private function sortTreasureTime() : void
       {
          var petInfo:PetInfo = null;
@@ -329,7 +329,7 @@ package com.taomee.seer2.module.app.petStorage.data
          untreasuredVec.reverse();
          this._currentInfoVec = treasuredVec.concat(untreasuredVec);
       }
-      
+
       private function sortByPetId(a:PetInfo, b:PetInfo) : int
       {
          if(a.resourceId > b.resourceId)
@@ -342,7 +342,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return 0;
       }
-      
+
       private function handlerCallBack() : void
       {
          if(this._currentCallBack != null)
@@ -351,7 +351,7 @@ package com.taomee.seer2.module.app.petStorage.data
             this._currentCallBack = null;
          }
       }
-      
+
       public function hasMeetTreasureLimit() : Boolean
       {
          var count:int = 0;
@@ -364,12 +364,12 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return count >= 4;
       }
-      
+
       public function getInfoVec() : Vector.<PetInfo>
       {
          return this._currentInfoVec;
       }
-      
+
       public function get storageLength() : int
       {
          if(this._storageInfoVec != null)
@@ -378,7 +378,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return 0;
       }
-      
+
       public function get freeLength() : int
       {
          if(this._freeInfoVec != null)
@@ -387,13 +387,13 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return 0;
       }
-      
+
       public function reset() : void
       {
          this.addCommandListeners();
          PetStorageTreasureHelper.reset(this);
       }
-      
+
       public function clear() : void
       {
          this.removeCommandListeners();
@@ -402,7 +402,7 @@ package com.taomee.seer2.module.app.petStorage.data
          this._currentInfoVec = null;
          PetStorageTreasureHelper.clear();
       }
-      
+
       private function addCommandListeners() : void
       {
          Connection.addCommandListener(CommandSet.PET_SET_FREE_STATUS_1021,this.onSetFreeStatus);
@@ -411,7 +411,7 @@ package com.taomee.seer2.module.app.petStorage.data
          PetInfoManager.addEventListener("petPutToBagStorage",this.onPetPutToBag);
          PetInfoManager.addEventListener("petPutToStorage",this.onPetPutToStorage);
       }
-      
+
       private function removeCommandListeners() : void
       {
          Connection.removeCommandListener(CommandSet.PET_SET_FREE_STATUS_1021,this.onSetFreeStatus);
@@ -420,7 +420,7 @@ package com.taomee.seer2.module.app.petStorage.data
          PetInfoManager.removeEventListener("petPutToBagStorage",this.onPetPutToBag);
          PetInfoManager.removeEventListener("petPutToStorage",this.onPetPutToStorage);
       }
-      
+
       private function onSetFreeStatus(event:MessageEvent) : void
       {
          var data:ByteArray = null;
@@ -438,21 +438,21 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          this.dispatchDataChange();
       }
-      
+
       private function onPetPutToBag(evt:PetInfoEvent) : void
       {
          var petId:uint = uint(evt.info.catchTime);
          this.removeFromStorageVec(petId);
          this.dispatchDataChange();
       }
-      
+
       private function onPetPutToStorage(evt:PetInfoEvent) : void
       {
          var petInfo:PetInfo = evt.info;
          this._storageInfoVec.push(petInfo);
          this.dispatchDataChange();
       }
-      
+
       private function onStartTrainingPet(event:MessageEvent) : void
       {
          var data:ByteArray = event.message.getRawDataCopy();
@@ -461,7 +461,7 @@ package com.taomee.seer2.module.app.petStorage.data
          this.removeFromStorageVec(info.id);
          this.dispatchDataChange();
       }
-      
+
       private function movePetStroageSimpleInfoById(source:Vector.<PetInfo>, destination:Vector.<PetInfo>, petId:uint, freeTime:uint) : void
       {
          var i:int = 0;
@@ -483,7 +483,7 @@ package com.taomee.seer2.module.app.petStorage.data
             destination.push(info);
          }
       }
-      
+
       private function removeFromStorageVec(petId:uint) : void
       {
          var i:int = 0;
@@ -501,7 +501,7 @@ package com.taomee.seer2.module.app.petStorage.data
             i--;
          }
       }
-      
+
       public function isInStorage(catchTime:uint) : Boolean
       {
          var i:int = 0;
@@ -520,7 +520,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return false;
       }
-      
+
       public function isInFreeList(catchTime:uint) : Boolean
       {
          var i:int = 0;
@@ -539,7 +539,7 @@ package com.taomee.seer2.module.app.petStorage.data
          }
          return false;
       }
-      
+
       public function updateTreasureTime(catchTime:uint, treasureTime:uint) : void
       {
          var petInfo:PetInfo = null;
@@ -553,19 +553,19 @@ package com.taomee.seer2.module.app.petStorage.data
             }
          }
       }
-      
+
       public function resetFreeList() : void
       {
          this._freeInfoVec = null;
          this.queryFreePetList();
       }
-      
+
       private function dispatchDataChange() : void
       {
          this.processQuery();
          dispatchEvent(new PetStorageEvent("petStorageDataChange"));
       }
-      
+
       public function resetPetVecData() : void
       {
          this._storageInfoVec = null;

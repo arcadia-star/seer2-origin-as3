@@ -33,44 +33,44 @@ package com.taomee.seer2.module.app.newPetStorage.view
    import flash.events.MouseEvent;
    import flash.text.TextField;
    import flash.utils.setTimeout;
-   
+
    public class PetInfoPanel extends StorageSubView
    {
-      
+
       private var _petInfo:PetInfo;
-      
+
       private var _petDemoDisplayer:PetDemoDisplayer;
-      
+
       private var _emblemIcon:PetEmblemIcon;
-      
+
       private var _decorationIcon:PetDecorationIcon;
-      
+
       private var _icon:Vector.<StarMagicIconDisplayer>;
-      
+
       private var _typeIcon:PetTypeIcon;
-      
+
       private var _featureIcon:PetFeatureIcon;
-      
+
       private var _basePetInfo:PetInfo;
-      
+
       private var _treasureQuitBtn:SimpleButton;
-      
+
       private var _treasureFinishBtn:SimpleButton;
-      
+
       private var _treasureMc:MovieClip;
-      
+
       private var _treasureFinishMc:MovieClip;
-      
+
       private var _treasureCountdown:TextField;
-      
+
       private var _lastTreasureState:int = -1;
-      
+
       private var _treasureDailyTarget:uint = 0;
-      
+
       private const _5StarPetsFreeableList:Array = [503,693,728,734,746,757,787,788,799,800,803,804,827,836,881,892,897,910,913,916,918,939,941,942,946,948,949,950,952,955,957,960,961,965,967,971,972,973,977,982,984,990,991,993,2507,2518,2550,2551,2552,2555,2558,2559,2560];
-      
+
       private const _under4StarsExtinctPetsList:Array = [618,632,640,902,914,997,2525,2561,2590];
-      
+
       public function PetInfoPanel(ui:MovieClip)
       {
          super(ui);
@@ -79,12 +79,12 @@ package com.taomee.seer2.module.app.newPetStorage.view
          this.moduleData.listenTo("pet_list",this.onPetListChange);
          this.init();
       }
-      
+
       private function onPetListChange() : void
       {
          setTimeout(this.onFocusPetChange,200);
       }
-      
+
       private function init() : void
       {
          var i:int = 0;
@@ -142,7 +142,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             i++;
          }
       }
-      
+
       private function onFocusPetChange() : void
       {
          this._petInfo = moduleData.focusePet;
@@ -170,7 +170,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             this.updateView();
          }
       }
-      
+
       private function onGetPetSimpleInfo(event:MessageEvent) : void
       {
          Connection.removeCommandListener(CommandSet.PET_SIMPLE_INFO_1017,this.onGetPetSimpleInfo);
@@ -182,7 +182,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             this.updateView();
          }
       }
-      
+
       private function onClick(e:MouseEvent) : void
       {
          var data:LittleEndianByteArray;
@@ -271,7 +271,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
                }
          }
       }
-      
+
       private function updateView() : void
       {
          var releaseBtnEnable:Boolean;
@@ -450,12 +450,12 @@ package com.taomee.seer2.module.app.newPetStorage.view
          this._featureIcon.setFeature(this._petInfo.getPetDefinition().featureId,this._petInfo.getPetDefinition().featureDescription);
          this.setStars();
       }
-      
+
       private function canTreasure() : Boolean
       {
          return this._ui != null && this._petInfo != null && this._basePetInfo != null && this._basePetInfo.freeTime == 0 && moduleData.listDataService.isInStorage(this._petInfo.catchTime);
       }
-      
+
       private function hideNativeTreasureUI() : void
       {
          if(this._treasureQuitBtn != null)
@@ -475,7 +475,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             this._treasureFinishMc.visible = false;
          }
       }
-      
+
       private function updateTreasureUI() : void
       {
          if(this._ui == null)
@@ -528,7 +528,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             }
          }
       }
-      
+
       private function onTreasureFrame(e:Event) : void
       {
          if(this._ui == null || !this.canTreasure())
@@ -549,7 +549,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             }
          }
       }
-      
+
       private function onTreasureClick() : void
       {
          var info:PetInfo;
@@ -589,7 +589,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             setTimeout(this.clearTreasureDaily,15000,catchTime);
          }
       }
-      
+
       private function clearTreasureDaily(target:uint) : void
       {
          if(this._treasureDailyTarget != target)
@@ -599,7 +599,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
          this._treasureDailyTarget = 0;
          Connection.removeCommandListener(CommandSet.DAILY_LIMIT_1065,this.onTreasureDaily);
       }
-      
+
       private function onTreasureDaily(e:MessageEvent) : void
       {
          var count:uint;
@@ -629,7 +629,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             }
          });
       }
-      
+
       private function updateFreeTime() : void
       {
          var currentTime:uint = 0;
@@ -648,7 +648,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             this._ui["free"]["days"].text = freeDays.toString();
          }
       }
-      
+
       private function setStars() : void
       {
          var i:int = 0;
@@ -727,7 +727,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
             }
          }
       }
-      
+
       private function resetPos() : void
       {
          var i:int = 0;
@@ -746,7 +746,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
          }
          this._petInfo.hasStar = StarMagicManager.curPet.length > 0;
       }
-      
+
       private function getUpgradeLevelStr() : String
       {
          var petDefination:PetDefinition = PetConfig.getPetDefinition(this._petInfo.resourceId);
@@ -757,12 +757,12 @@ package com.taomee.seer2.module.app.newPetStorage.view
          }
          return String(petDefination.evolvingLv.toString());
       }
-      
+
       override public function update() : void
       {
          this.onFocusPetChange();
       }
-      
+
       override public function destory() : void
       {
          this.clearTreasureDaily(this._treasureDailyTarget);
@@ -778,7 +778,7 @@ package com.taomee.seer2.module.app.newPetStorage.view
          this._petDemoDisplayer = null;
          super.destory();
       }
-      
+
       private function showConfirm(txt:String, callback:Function) : void
       {
          this._ui.mouseEnabled = false;
