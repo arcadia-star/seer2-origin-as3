@@ -30,7 +30,7 @@ public class AutoFightPanel extends Sprite {
             "例：2342(2,2)T3(3,-1)\n" +
             "从第 2 招再打两遍，接 T3 后从\n" +
             "第 3 招一直循环。起点只数动作。";
-    public static var isYanshu:Boolean = true;
+    public static var isYanshu:Boolean = false;
 
     public static function get isRunning():Boolean {
         return _instance && _instance.run.active;
