@@ -1,5 +1,6 @@
 package com.taomee.seer2.app.popup {
 import com.greensock.TweenLite;
+import com.taomee.seer2.app.config.ItemConfig;
 import com.taomee.seer2.core.module.ModuleManager;
 import com.taomee.seer2.core.scene.LayerManager;
 import com.taomee.seer2.core.ui.UIManager;
@@ -11,6 +12,7 @@ import flash.display.Sprite;
 import flash.events.Event;
 import flash.events.TextEvent;
 import flash.text.TextField;
+import flash.utils.setTimeout;
 
 import org.taomee.utils.Tick;
 
@@ -27,6 +29,92 @@ public class ServerMessager extends Sprite {
     private static var _queue:MessagerQuene;
 
     private static var _isShowing:Boolean;
+
+    private static var _stackPending:Array = [];
+    private static var _stackVisible:Array = [];
+
+    public static function isStackedItem(id:uint):Boolean
+    {
+       return id == 401305 || id == 17 || id == 200202 || id == 606994 || id == 1 || id == 200062 || id == 200064 || (id >= 200021 && id <= 200025) || (id >= 200011 && id <= 200019);
+    }
+
+    public static function addItemBanner(id:uint, quantity:uint, done:Function = null, custom:String = ""):Boolean
+    {
+       if (!isStackedItem(id) || LayerManager.stage == null || LayerManager.topLayer == null)
+       {
+          return false;
+       }
+       var clip:MovieClip = UIManager.getMovieClip("UI_ServerMessager");
+       if (clip == null || !(clip["msgTxt"] is TextField))
+       {
+          return false;
+       }
+       var field:TextField = clip["msgTxt"] as TextField;
+       var name:String = id == 1 ? "赛尔豆" : ItemConfig.getItemName(id);
+       if (name == null || name == "")
+       {
+          name = id == 17 ? "星石" : "道具[" + id + "]";
+       }
+       field.htmlText = "<b>" + (custom != null && custom != "" ? custom : "获得了" + quantity + (id == 1 ? "" : "个") + name) + "</b>";
+       clip.mouseEnabled = false;
+       clip.mouseChildren = false;
+       _stackPending.push({clip:clip,done:done});
+       pumpStack();
+       return true;
+    }
+
+    private static function layoutStacked():Number
+    {
+       var y:Number = _isShowing ? 290 : 130;
+       var x:Number = 240 - (240 - 240 * (LayerManager.stage.stageWidth / 1200)) * 2;
+       for each (var row:Object in _stackVisible)
+       {
+          row.clip.x = x;
+          row.clip.y = y;
+          y += Math.max(24,row.clip.height) + 4;
+       }
+       return y;
+    }
+
+    private static function pumpStack():void
+    {
+       if (LayerManager.stage == null || LayerManager.topLayer == null)
+       {
+          return;
+       }
+       var y:Number = layoutStacked();
+       while (_stackPending.length > 0 && _stackVisible.length < 8)
+       {
+          var row:Object = _stackPending[0];
+          if (_stackVisible.length > 0 && y + Math.max(24,row.clip.height) > LayerManager.stage.stageHeight)
+          {
+             break;
+          }
+          _stackPending.shift();
+          _stackVisible.push(row);
+          LayerManager.topLayer.addChild(row.clip);
+          y = layoutStacked();
+          setTimeout(expireStackRow,2000,row);
+       }
+    }
+
+    private static function expireStackRow(row:Object):void
+    {
+       var i:int = _stackVisible.indexOf(row);
+       if (i < 0)
+       {
+          return;
+       }
+       _stackVisible.splice(i,1);
+       DisplayObjectUtil.removeFromParent(row.clip);
+       var done:Function = row.done;
+       row.done = null;
+       pumpStack();
+       if (done != null)
+       {
+          done();
+       }
+    }
 
 
     private var _ui:MovieClip;
@@ -63,6 +151,7 @@ public class ServerMessager extends Sprite {
         }
         _instance.show(_queue.dequeue(), _loc2_);
         _isShowing = true;
+        pumpStack();
     }
 
     private static function onMessageDispear(param1:Event):void {
@@ -95,6 +184,7 @@ public class ServerMessager extends Sprite {
     private function hide():void {
         DisplayObjectUtil.removeFromParent(this._ui);
         _isShowing = false;
+        pumpStack();
     }
 
     private function show(param1:String, param2:uint):void {
