@@ -71,15 +71,25 @@ public class PetNoPoultry6V6Manager {
         if (param2 == 21 || param2 == 22) {
             var bagInfo:Vector.<PetInfo> = PetInfoManager.getAllBagPetInfo();
             for each (var info:PetInfo in bagInfo) {
-                if (info.emblemId == 300137 || (info.resourceId == 106 && info.emblemId != 0) || info.resourceId == 292 || info.resourceId == 435) {
-                    //复苏,草1,凤凰,白狗
+                if (info.emblemId == 300137 || info.resourceId == 292 || info.resourceId == 435) {
+                    //
                     _pvpInfo.mode = 215;
+                    AlertManager.showAlert("请勿携带复苏或凤凰或伊鲁达!");
                     break;
+                } else if (info.resourceId == 106 && info.emblemId != 0) {
+                    for each(var s:SkillInfo in info.skillInfo.skillInfoVec) {
+                        if (s.id == 14427) {
+                            _pvpInfo.mode = 215;
+                            AlertManager.showAlert("请勿有纹章的带芒刺袭的草伊特!");
+                            break;
+                        }
+                    }
                 } else if (info.resourceId == 108) {
                     //火1bug大招
                     for each(var skill:SkillInfo in info.skillInfo.skillInfoVec) {
                         if (skill.id == 14579) {
                             _pvpInfo.mode = 215;
+                            AlertManager.showAlert("请勿有bug大招的火伊特!");
                             break;
                         }
                     }
@@ -88,6 +98,7 @@ public class PetNoPoultry6V6Manager {
                     for each(var skill2:SkillInfo in info.skillInfo.skillInfoVec) {
                         if (skill.id == 12278) {
                             _pvpInfo.mode = 215;
+                            AlertManager.showAlert("请勿携带肉勾技能!");
                             break;
                         }
                     }
