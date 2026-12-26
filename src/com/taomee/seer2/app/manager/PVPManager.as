@@ -37,6 +37,7 @@ public class PVPManager {
                 if ((info.resourceId == 2522 && info.hp < 600) || info.resourceId == 2565) {
                     _pvpInfo.gate = 60;
                     _pvpInfo.mode = 106;
+                    AlertManager.showAlert("请不要携带萨特头!");
                     break;
                 }
                 if (info.resourceId == 2592) {
@@ -44,6 +45,7 @@ public class PVPManager {
                         if (skill.id == 18877) {
                             _pvpInfo.gate = 60;
                             _pvpInfo.mode = 106;
+                            AlertManager.showAlert("请不要携带双凫鸟!");
                             break;
                         }
                     }
