@@ -505,7 +505,9 @@ public class ItemManager extends BaseBean {
         var _loc2_:IDataInput = param1.message.getRawData();
         var _loc3_:uint = uint(_loc2_.readUnsignedInt());
         if (_getCoinsMessageSwitch) {
-            ServerMessager.addMessage("获得了" + _loc3_ + "赛尔豆");
+            if (!ServerMessager.addItemBanner(1, _loc3_)) {
+                ServerMessager.addMessage("获得了" + _loc3_ + "赛尔豆");
+            }
         }
         ActorManager.actorInfo.coins += _loc3_;
     }
@@ -520,6 +522,9 @@ public class ItemManager extends BaseBean {
             _loc3_ = _loc2_.itemDes;
             for each(_loc4_ in _loc3_) {
                 if (!_loc4_.isPet && _loc4_.isAdd) {
+                    if (_loc4_.referenceId == 606994 && ServerMessager.addItemBanner(_loc4_.referenceId, _loc4_.quantity)) {
+                        continue;
+                    }
                     if (ItemCategoryUtil.isMedal(_loc4_.referenceId)) {
                         AlertManager.showMedalGainedAlert(_loc4_.referenceId);
                         if (ItemConfig.getMedalDefinition(_loc4_.referenceId).title != "") {

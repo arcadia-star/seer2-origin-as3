@@ -123,6 +123,9 @@ public class ItemUtil {
                 if (showItemDes.isPet) {
                     continue;
                 }
+                if (showItemDes.isAdd && (showItemDes.referenceId == 606994 || showItemDes.referenceId == 17) && ServerMessager.addItemBanner(showItemDes.referenceId, showItemDes.quantity)) {
+                    continue;
+                }
                 if (showItemDes.referenceId > 603000 && showItemDes.referenceId <= 610000 || showItemDes.referenceId >= 400266 && showItemDes.referenceId <= 400268 || showItemDes.referenceId == 401067) {
                     if (showItemDes.isAdd) {
                         ServerMessager.addMessage("恭喜你获得了" + showItemDes.quantity + "个[" + ItemConfig.getItemName(showItemDes.referenceId) + "]");
