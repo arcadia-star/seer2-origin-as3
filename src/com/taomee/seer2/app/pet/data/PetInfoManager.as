@@ -190,6 +190,30 @@ public class PetInfoManager {
         }
     }
 
+    public static function removeReturnedPetFromStorageBag(param1:uint):PetInfo {
+        var cached:PetInfo = null;
+        var main:PetInfo = null;
+        if (_petStorageInfoMap.containsKey(param1)) {
+            cached = _petStorageInfoMap.getValue(param1);
+        }
+        if (_petInfoMap.containsKey(param1)) {
+            main = _petInfoMap.getValue(param1);
+        }
+        if (cached == null && main != null && main.isInStorageBag) {
+            cached = main;
+        }
+        if (cached == null) {
+            return null;
+        }
+        _petStorageInfoMap.remove(param1);
+        if (main != null && main != cached && (main.flag & 0x4001) != 0) {
+            main.flag = main.flag & 0xFFFFBFFE;
+        }
+        cached.flag = cached.flag & 0xFFFFBFFE;
+        dispatchEvent(PetInfoEvent.PET_STORAGE_REMOVE, cached);
+        return cached;
+    }
+
     public static function deletePet(param1:uint):void {
         _petInfoMap.remove(param1);
         _petStorageInfoMap.remove(param1);
