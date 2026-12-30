@@ -36,7 +36,7 @@
 	<pet chipId="207018"    chipBackId="900017"     index="19"   petResourceId="624"   petBunchId="337"  petName="圣兽天尊"      equipId="101131"   name="圣兽天尊晶片"  mibi="0"   swapId="2354"   getPetType="" whereToGet="" />
 	<pet chipId="207019"    chipBackId="900019"     index="17"   petResourceId="631"   petBunchId="341"  petName="小木马"      equipId="101137"   name="小木马晶片"  mibi="0"   swapId="2426"   getPetType="" whereToGet="" />
 
-	<pet chipId="207020"    chipBackId="900020"     index="20"   petResourceId="636"   petBunchId="354"  petName="卢卡斯"      equipId="101165"   name="卢卡斯晶片"  mibi="0"   swapId="2469"   getPetType="" whereToGet="" />
+	<pet chipId="207020"    chipBackId="900020"     index="20"   petResourceId="636"   petBunchId="345"  petName="卢卡斯"      equipId="101165"   name="卢卡斯晶片"  mibi="0"   swapId="2469"   getPetType="" whereToGet="" />
 
 	<pet chipId="207021"    chipBackId="900021"     index="21"   petResourceId="663"   petBunchId="367"  petName="极冰凤皇"      equipId="101212"   name="极冰凤皇晶片"  mibi="0"   swapId="2601"   getPetType="module" whereToGet="IceFengKuangPanel" />
 
@@ -78,8 +78,8 @@
 
 
 
-	<pet chipId="208025"    chipBackId="900028"     index="1"   petResourceId="543"   petBunchId="918"  petName="恶灵兽"      equipId="101643"   name="恶灵兽晶片"  mibi="1"   swapId="3864"   getPetType="module" whereToGet="PetElingActPanel" />
-	<pet chipId="208026"    chipBackId="900029"     index="2"   petResourceId="542"   petBunchId="916"  petName="奎尔斯之影"      equipId="101644"   name="奎尔斯晶片"  mibi="1"   swapId="3865"   getPetType="module" whereToGet="ShengLingTianZunPanel" />
+	<pet chipId="208025"    chipBackId="900028"     index="1"   petResourceId="918"   petBunchId="543"  petName="恶灵兽"      equipId="101643"   name="恶灵兽晶片"  mibi="1"   swapId="3864"   getPetType="module" whereToGet="PetElingActPanel" />
+	<pet chipId="208026"    chipBackId="900029"     index="2"   petResourceId="916"   petBunchId="542"  petName="奎尔斯之影"      equipId="101644"   name="奎尔斯晶片"  mibi="1"   swapId="3865"   getPetType="module" whereToGet="ShengLingTianZunPanel" />
 
 
 
