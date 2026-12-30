@@ -67,8 +67,7 @@ public class SetPetStorageStatusListener extends BaseBean {
         var _loc3_:uint = _loc2_.readUnsignedInt();
         var _loc4_:int;
         if ((_loc4_ = int(_loc2_.readUnsignedByte())) == 0) {
-            if ((_loc5_ = PetInfoManager.getPetInfoFromBagStorage(_loc3_)) != null) {
-                PetInfoManager.removePetInfoFromBagStorageById(_loc3_);
+            if ((_loc5_ = PetInfoManager.removeReturnedPetFromStorageBag(_loc3_)) != null) {
                 PetInfoManager.dispatchEvent(PetInfoEvent.PET_PUT_TO_STORAGE, _loc5_);
                 if (_loc3_ != 271 && _loc4_ != 5) {
                     ServerMessager.addMessage(_loc5_.name + "已经放入仓库");
